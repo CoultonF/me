@@ -6,7 +6,3 @@
   Cache-Control: public, max-age=86400
 /og-image.svg
   Cache-Control: public, max-age=86400
-/topo-dark.svg
-  Cache-Control: public, max-age=86400
-/topo-light.svg
-  Cache-Control: public, max-age=86400

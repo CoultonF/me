@@ -37,7 +37,8 @@ if (fs.existsSync(clientDir)) {
 
 // Only these paths run the Function; everything else is a static file or the static 404.
 // Cloudflare doesn't document whether /private/* also matches /private, so list both.
-const include = ['/api/*', '/private', '/private/*'];
+// Images are served at /private/_image. Astro's default, /_image, is listed so it can never become a static path.
+const include = ['/api/*', '/_image', '/private', '/private/*'];
 const runsFunction = route =>
   include.some(rule => (rule.endsWith('/*') ? route.startsWith(rule.slice(0, -1)) : route === rule));
 
@@ -66,7 +67,7 @@ for (const file of fs.readdirSync(pagesDir, { recursive: true, withFileTypes: tr
 
 // A static file here would be served without the login check. private/index.astro would become private.html.
 for (const file of fs.readdirSync(distDir, { recursive: true })) {
-  if (/^(private|api)([./]|$)/i.test(file)) errors.push(`dist/${file} must not be a static file`);
+  if (/^(private|api|_image)([./]|$)/i.test(file)) errors.push(`dist/${file} must not be a static file`);
 }
 
 if (errors.length > 0) {
