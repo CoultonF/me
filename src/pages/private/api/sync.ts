@@ -2,7 +2,13 @@ import type { APIRoute } from 'astro';
 import { getCloudflareEnv } from '@/lib/env';
 import { createDb } from '@/lib/db/client';
 import { getTidepoolSession } from '@/lib/tidepool/client';
-import { syncGlucoseReadings, syncInsulinDoses, syncActivityData } from '@/lib/tidepool/sync';
+import {
+  errorMessage,
+  syncTidepool,
+  syncGlucoseReadings,
+  syncInsulinDoses,
+  syncActivityData,
+} from '@/lib/tidepool/sync';
 import { syncStravaHeartRate } from '@/lib/strava/sync';
 
 export const POST: APIRoute = async ({ url }) => {
@@ -21,13 +27,11 @@ export const POST: APIRoute = async ({ url }) => {
 
     // Normal sync — small default windows, parallel
     if (!fromParam) {
-      const [glucose, insulin, activity, strava] = await Promise.all([
-        syncGlucoseReadings(db, cfEnv),
-        syncInsulinDoses(db, cfEnv),
-        syncActivityData(db, cfEnv),
-        syncStravaHeartRate(db, cfEnv),
+      const [tidepool, strava] = await Promise.all([
+        syncTidepool(db, cfEnv),
+        syncStravaHeartRate(db, cfEnv).catch((e: unknown) => ({ error: errorMessage(e) })),
       ]);
-      return new Response(JSON.stringify({ glucose, insulin, activity, strava }), {
+      return new Response(JSON.stringify({ ...tidepool, strava }), {
         headers: { 'Content-Type': 'application/json' },
       });
     }
@@ -44,11 +48,11 @@ export const POST: APIRoute = async ({ url }) => {
 
     const empty = { inserted: 0, skipped: 0 };
     const glucose = (!typeParam || typeParam === 'glucose')
-      ? await syncGlucoseReadings(db, cfEnv, startMs, endMs, session) : empty;
+      ? await syncGlucoseReadings(db, session, startMs, endMs) : empty;
     const insulin = (!typeParam || typeParam === 'insulin')
-      ? await syncInsulinDoses(db, cfEnv, startMs, endMs, session) : empty;
+      ? await syncInsulinDoses(db, session, startMs, endMs) : empty;
     const activity = (!typeParam || typeParam === 'activity')
-      ? await syncActivityData(db, cfEnv, startMs, endMs, session) : empty;
+      ? await syncActivityData(db, session, startMs, endMs) : empty;
     const strava = (!typeParam || typeParam === 'strava')
       ? await syncStravaHeartRate(db, cfEnv, fromDays) : { matched: 0, unmatched: 0 };
 
@@ -56,8 +60,8 @@ export const POST: APIRoute = async ({ url }) => {
       headers: { 'Content-Type': 'application/json' },
     });
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    console.error('[private/api/sync]', msg, e);
+    const msg = errorMessage(e);
+    console.error('[private/api/sync]', msg);
     return new Response(JSON.stringify({ error: msg }), {
       status: 500,
       headers: { 'Content-Type': 'application/json' },

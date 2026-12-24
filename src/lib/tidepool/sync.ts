@@ -1,7 +1,8 @@
-import { sql } from 'drizzle-orm';
+import { and, gte, lte, sql } from 'drizzle-orm';
 import { glucoseReadings, insulinDoses, runningSessions, activitySummaries } from '../db/schema';
+import { refreshGlucoseDays, refreshInsulinDays } from '../db/rollups';
 import { getTidepoolSession, fetchCGMData, fetchInsulinData, fetchActivityData } from './client';
-import type { TidepoolPhysicalActivity } from './client';
+import type { TidepoolPhysicalActivity, TidepoolSession } from './client';
 import type { Database } from '../db/client';
 
 interface SyncResult {
@@ -15,17 +16,85 @@ interface SyncEnv {
   TIDEPOOL_PASSWORD: string;
 }
 
-export async function syncGlucoseReadings(db: Database, env: SyncEnv, startMs?: number, endMs?: number, session?: { token: string; userId: string }): Promise<SyncResult> {
-  if (!session) {
+interface TidepoolSyncResults {
+  glucose: SyncResult;
+  insulin: SyncResult;
+  activity: SyncResult;
+}
+
+/** Prefers the cause: Drizzle's own message includes the bound values (readings, tokens), which must not be logged. */
+export function errorMessage(e: unknown): string {
+  if (!(e instanceof Error)) return String(e);
+  return e.cause instanceof Error ? e.cause.message : e.message;
+}
+
+/** Runs the three Tidepool syncs over their default windows with a single login. Never rejects. */
+export async function syncTidepool(db: Database, env: SyncEnv): Promise<TidepoolSyncResults> {
+  let session: TidepoolSession;
+  try {
+    session = await getTidepoolSession(env);
+  } catch (e) {
+    const msg = errorMessage(e);
+    console.error('[sync] Tidepool login failed:', msg);
+    const failed = { inserted: 0, skipped: 0, error: msg };
+    return { glucose: failed, insulin: failed, activity: failed };
+  }
+
+  const [glucose, insulin, activity] = await Promise.all([
+    syncGlucoseReadings(db, session),
+    syncInsulinDoses(db, session),
+    syncActivityData(db, session),
+  ]);
+  return { glucose, insulin, activity };
+}
+
+interface StoreOptions<T> {
+  label: string;
+  rows: T[];
+  batchSize: number;
+  /** Inserts one batch and returns the timestamps of the rows that were not already stored. */
+  insert: (batch: T[]) => Promise<Array<{ timestamp: string }>>;
+  refreshDays: (days: string[]) => Promise<void>;
+}
+
+async function storeRows<T>({ label, rows, batchSize, insert, refreshDays }: StoreOptions<T>): Promise<SyncResult> {
+  const errors: string[] = [];
+  const days = new Set<string>();
+  let inserted = 0;
+
+  for (let i = 0; i < rows.length; i += batchSize) {
     try {
-      session = await getTidepoolSession(env);
+      const stored = await insert(rows.slice(i, i + batchSize));
+      inserted += stored.length;
+      for (const { timestamp } of stored) days.add(timestamp.slice(0, 10));
     } catch (e) {
-      const msg = e instanceof Error ? e.message : 'Unknown login error';
-      console.error('[sync] Tidepool login failed:', msg);
-      return { inserted: 0, skipped: 0, error: msg };
+      const msg = `${label} batch failed at offset ${i}: ${errorMessage(e)}`;
+      console.error(`[sync] ${msg}`);
+      errors.push(msg);
     }
   }
 
+  if (days.size > 0) {
+    try {
+      await refreshDays([...days]);
+    } catch (e) {
+      const msg = `${label} daily totals refresh failed: ${errorMessage(e)}`;
+      console.error(`[sync] ${msg}`);
+      errors.push(msg);
+    }
+  }
+
+  console.log(`[sync] ${label}: inserted ${inserted} of ${rows.length} fetched`);
+
+  return { inserted, skipped: 0, ...(errors.length > 0 && { error: errors.join('; ') }) };
+}
+
+export async function syncGlucoseReadings(
+  db: Database,
+  session: TidepoolSession,
+  startMs?: number,
+  endMs?: number,
+): Promise<SyncResult> {
   let readings;
   try {
     const end = endMs ? new Date(endMs) : new Date();
@@ -46,15 +115,12 @@ export async function syncGlucoseReadings(db: Database, env: SyncEnv, startMs?: 
     return { inserted: 0, skipped: 0 };
   }
 
-  // Batch insert with conflict handling (unique index on timestamp)
-  // D1 has a 100-binding limit per query; each row = 5 params
-  const BATCH_SIZE = 20;
-  let inserted = 0;
-
-  for (let i = 0; i < readings.length; i += BATCH_SIZE) {
-    const batch = readings.slice(i, i + BATCH_SIZE);
-    try {
-      await db
+  return storeRows({
+    label: 'Glucose',
+    rows: readings,
+    batchSize: 20, // D1 has a 100-binding limit per query; each row = 5 params
+    insert: batch =>
+      db
         .insert(glucoseReadings)
         .values(
           batch.map((r) => ({
@@ -64,29 +130,18 @@ export async function syncGlucoseReadings(db: Database, env: SyncEnv, startMs?: 
             source: 'tidepool' as const,
           })),
         )
-        .onConflictDoNothing();
-      inserted += batch.length;
-    } catch {
-      console.error(`[sync] Glucose batch failed at offset ${i}, skipping`);
-    }
-  }
-
-  console.log(`[sync] Glucose: processed ${inserted} readings`);
-
-  return { inserted, skipped: 0 };
+        .onConflictDoNothing()
+        .returning({ timestamp: glucoseReadings.timestamp }),
+    refreshDays: days => refreshGlucoseDays(db, days),
+  });
 }
 
-export async function syncInsulinDoses(db: Database, env: SyncEnv, startMs?: number, endMs?: number, session?: { token: string; userId: string }): Promise<SyncResult> {
-  if (!session) {
-    try {
-      session = await getTidepoolSession(env);
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : 'Unknown login error';
-      console.error('[sync] Tidepool login failed:', msg);
-      return { inserted: 0, skipped: 0, error: msg };
-    }
-  }
-
+export async function syncInsulinDoses(
+  db: Database,
+  session: TidepoolSession,
+  startMs?: number,
+  endMs?: number,
+): Promise<SyncResult> {
   let data;
   try {
     const end = endMs ? new Date(endMs) : new Date();
@@ -121,23 +176,18 @@ export async function syncInsulinDoses(db: Database, env: SyncEnv, startMs?: num
     return { inserted: 0, skipped: 0 };
   }
 
-  // D1 has a 100-binding limit; each row = 7 params (incl auto id)
-  const BATCH_SIZE = 14;
-  let inserted = 0;
-
-  for (let i = 0; i < rows.length; i += BATCH_SIZE) {
-    const batch = rows.slice(i, i + BATCH_SIZE);
-    try {
-      await db.insert(insulinDoses).values(batch).onConflictDoNothing();
-      inserted += batch.length;
-    } catch {
-      console.error(`[sync] Insulin batch failed at offset ${i}, skipping`);
-    }
-  }
-
-  console.log(`[sync] Insulin: processed ${inserted} doses`);
-
-  return { inserted, skipped: 0 };
+  return storeRows({
+    label: 'Insulin',
+    rows,
+    batchSize: 14, // D1 has a 100-binding limit; each row = 7 params (incl auto id)
+    insert: batch =>
+      db
+        .insert(insulinDoses)
+        .values(batch)
+        .onConflictDoNothing()
+        .returning({ timestamp: insulinDoses.timestamp }),
+    refreshDays: days => refreshInsulinDays(db, days),
+  });
 }
 
 function convertDistance(value: number, units: string): number {
@@ -159,45 +209,40 @@ function extractActivityType(name: string): string {
   return dash > 0 ? name.slice(0, dash) : name;
 }
 
-async function rebuildActivitySummaries(db: Database): Promise<void> {
-  const allDayRows = await db
-    .select({
-      date: sql<string>`substr(${runningSessions.startTime}, 1, 10)`,
-      totalCalories: sql<number>`coalesce(sum(${runningSessions.activeCalories}), 0)`,
-      totalMinutes: sql<number>`coalesce(sum(${runningSessions.durationSeconds}), 0) / 60.0`,
-    })
-    .from(runningSessions)
-    .groupBy(sql`substr(${runningSessions.startTime}, 1, 10)`);
+/** Recomputes the workout totals for the given UTC days, writing only the rows whose totals differ. */
+function refreshActivitySummaries(db: Database, days: string[]) {
+  const { startTime, activeCalories, durationSeconds } = runningSessions;
+  const sumForDay = (column: typeof activeCalories | typeof durationSeconds, day: string) => sql`(
+    select coalesce(sum(${column}), 0) from ${runningSessions}
+    where ${startTime} >= ${day} and ${startTime} < date(${day}, '+1 day')
+  )`;
 
-  for (const row of allDayRows) {
-    await db
-      .insert(activitySummaries)
-      .values({
-        date: row.date,
-        activeCalories: Math.round(row.totalCalories),
-        exerciseMinutes: Math.round(row.totalMinutes),
-      })
-      .onConflictDoUpdate({
-        target: activitySummaries.date,
-        set: {
-          activeCalories: Math.round(row.totalCalories),
-          exerciseMinutes: Math.round(row.totalMinutes),
-        },
-      });
-  }
+  return db
+    .insert(activitySummaries)
+    .values(
+      days.map(day => ({
+        date: day,
+        activeCalories: sumForDay(activeCalories, day),
+        exerciseMinutes: sql`round(${sumForDay(durationSeconds, day)} / 60.0)`,
+      })),
+    )
+    .onConflictDoUpdate({
+      target: activitySummaries.date,
+      set: {
+        activeCalories: sql`excluded.active_calories`,
+        exerciseMinutes: sql`excluded.exercise_minutes`,
+      },
+      setWhere: sql`${activitySummaries.activeCalories} is not excluded.active_calories
+        or ${activitySummaries.exerciseMinutes} is not excluded.exercise_minutes`,
+    });
 }
 
-export async function syncActivityData(db: Database, env: SyncEnv, startMs?: number, endMs?: number, session?: { token: string; userId: string }): Promise<SyncResult> {
-  if (!session) {
-    try {
-      session = await getTidepoolSession(env);
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : 'Unknown login error';
-      console.error('[sync] Tidepool login failed:', msg);
-      return { inserted: 0, skipped: 0, error: msg };
-    }
-  }
-
+export async function syncActivityData(
+  db: Database,
+  session: TidepoolSession,
+  startMs?: number,
+  endMs?: number,
+): Promise<SyncResult> {
   let activities: TidepoolPhysicalActivity[];
   try {
     const end = endMs ? new Date(endMs) : new Date();
@@ -210,7 +255,6 @@ export async function syncActivityData(db: Database, env: SyncEnv, startMs?: num
   }
 
   if (activities.length === 0) {
-    await rebuildActivitySummaries(db);
     return { inserted: 0, skipped: 0 };
   }
 
@@ -273,21 +317,42 @@ export async function syncActivityData(db: Database, env: SyncEnv, startMs?: num
     }
   }
 
+  const firstRow = dedupedRows[0];
+  const lastRow = dedupedRows[dedupedRows.length - 1];
+  if (!firstRow || !lastRow) {
+    return { inserted: 0, skipped };
+  }
+
   // Cross-sync dedup: skip workouts that already exist in DB within ±5 minutes
   // with the same activity name (catches Apple Watch + iPhone duplicate uploads)
-  const existingSessions = await db
-    .select({
-      startTime: runningSessions.startTime,
-      activityName: runningSessions.activityName,
-    })
-    .from(runningSessions);
+  let existingSessions;
+  try {
+    existingSessions = await db
+      .select({
+        startTime: runningSessions.startTime,
+        activityName: runningSessions.activityName,
+      })
+      .from(runningSessions)
+      .where(
+        and(
+          gte(runningSessions.startTime, new Date(Date.parse(firstRow.startTime) - DEDUP_WINDOW_MS).toISOString()),
+          lte(runningSessions.startTime, new Date(Date.parse(lastRow.startTime) + DEDUP_WINDOW_MS).toISOString()),
+        ),
+      );
+  } catch (e) {
+    const msg = `Activity dedupe read failed: ${errorMessage(e)}`;
+    console.error(`[sync] ${msg}`);
+    return { inserted: 0, skipped, error: msg };
+  }
 
   const finalRows = dedupedRows.filter((row) => {
     const rowMs = new Date(row.startTime).getTime();
     const existsInDb = existingSessions.some(
       (existing) =>
-        existing.activityName === row.activityName &&
-        Math.abs(new Date(existing.startTime).getTime() - rowMs) < DEDUP_WINDOW_MS,
+        // start_time is unique, so an exact match can never be inserted whatever its name
+        existing.startTime === row.startTime ||
+        (existing.activityName === row.activityName &&
+          Math.abs(new Date(existing.startTime).getTime() - rowMs) < DEDUP_WINDOW_MS),
     );
     if (existsInDb) {
       skipped++;
@@ -298,22 +363,28 @@ export async function syncActivityData(db: Database, env: SyncEnv, startMs?: num
 
   // Insert workouts — D1 has a 100-binding limit; each row = 8 params
   const BATCH_SIZE = 12;
+  const errors: string[] = [];
   let inserted = 0;
 
   for (let i = 0; i < finalRows.length; i += BATCH_SIZE) {
     const batch = finalRows.slice(i, i + BATCH_SIZE);
-    await db
-      .insert(runningSessions)
-      .values(batch)
-      .onConflictDoNothing();
-    inserted += batch.length;
+    const days = [...new Set(batch.map(row => row.startTime.slice(0, 10)))];
+    try {
+      // One transaction: if the run dies after storing a workout, later runs see nothing new
+      // and would never correct that day's summary.
+      const [stored] = await db.batch([
+        db.insert(runningSessions).values(batch).onConflictDoNothing().returning({ id: runningSessions.id }),
+        refreshActivitySummaries(db, days),
+      ]);
+      inserted += stored.length;
+    } catch (e) {
+      const msg = `Activity batch failed at offset ${i}: ${errorMessage(e)}`;
+      console.error(`[sync] ${msg}`);
+      errors.push(msg);
+    }
   }
 
-  // Rebuild activitySummaries for ALL dates with workouts in DB
-  // This ensures any previously corrupted data gets corrected
-  await rebuildActivitySummaries(db);
+  console.log(`[sync] Activity: inserted ${inserted} workouts, filtered ${skipped} junk or known entries`);
 
-  console.log(`[sync] Activity: processed ${inserted} workouts, filtered ${skipped} junk entries`);
-
-  return { inserted, skipped };
+  return { inserted, skipped, ...(errors.length > 0 && { error: errors.join('; ') }) };
 }
