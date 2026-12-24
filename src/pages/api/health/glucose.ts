@@ -44,8 +44,8 @@ function toStats(totals: Totals[]): GlucoseStats {
   const count = add('count');
   const percent = (key: keyof Totals) => Math.round((add(key) / count) * 100);
   return {
-    min: oneDecimal(Math.min(...totals.map((row) => row.min))),
-    max: oneDecimal(Math.max(...totals.map((row) => row.max))),
+    min: oneDecimal(Math.min(...totals.map(row => row.min))),
+    max: oneDecimal(Math.max(...totals.map(row => row.max))),
     avg: oneDecimal(add('sum') / count),
     count,
     timeInRange: {
@@ -58,7 +58,7 @@ function toStats(totals: Totals[]): GlucoseStats {
 }
 
 export const GET = cachedRoute<{ range: Range }, GlucoseAPIResponse>({
-  params: (query) => {
+  params: query => {
     const range = query.get('range');
     return { range: isRange(range) ? range : '24h' };
   },

@@ -10,7 +10,7 @@ export const GET = cachedRoute({
     const today = query.get('today');
     const tz = parseInt(query.get('tz') ?? '', 10);
     // Somewhere on Earth it is yesterday, today or tomorrow, and every time zone is a multiple of 15 minutes.
-    const isLocalDate = [-1, 0, 1].some((days) => isoDay(now.getTime() + days * DAY_MS) === today);
+    const isLocalDate = [-1, 0, 1].some(days => isoDay(now.getTime() + days * DAY_MS) === today);
     return {
       today: today && isLocalDate ? today : isoDay(now.getTime()),
       tz: tz % 15 === 0 && tz >= -720 && tz <= 840 ? String(tz) : '0',

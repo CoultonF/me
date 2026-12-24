@@ -79,12 +79,7 @@ export function refreshInsulinDay(db: Database, day: string) {
 }
 
 /** Stored totals of the UTC days from `firstDay` to `lastDay`, oldest first. `samples` adds the readings to draw. */
-export function getGlucoseDays(
-  db: Database,
-  firstDay: string,
-  lastDay: string,
-  samples?: keyof typeof glucoseSamples,
-) {
+export function getGlucoseDays(db: Database, firstDay: string, lastDay: string, samples?: keyof typeof glucoseSamples) {
   const { date, count, sum, min, max, low, normal, high, veryHigh } = glucoseDaily;
   return db
     .select({
@@ -121,7 +116,11 @@ export async function getGlucoseDaysSince(db: Database, start: string, samples?:
 /** Stored totals of the UTC days from `firstDay` to `lastDay`, oldest first. Not rounded. */
 export function getInsulinDays(db: Database, firstDay: string, lastDay: string) {
   const { date } = insulinDaily;
-  return db.select().from(insulinDaily).where(and(gte(date, firstDay), lte(date, lastDay))).orderBy(date);
+  return db
+    .select()
+    .from(insulinDaily)
+    .where(and(gte(date, firstDay), lte(date, lastDay)))
+    .orderBy(date);
 }
 
 /** Like `getInsulinDays`, from the timestamp `start` to today. Only the first day, usually a part, reads raw rows. */

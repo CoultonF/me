@@ -19,19 +19,19 @@ const emptyResponse: TrainingAPIResponse = {
   },
 };
 
-const totalKm = (workouts: TrainingWorkout[]) => Math.round(sum(workouts.map((w) => w.distanceKm)) * 10) / 10;
+const totalKm = (workouts: TrainingWorkout[]) => Math.round(sum(workouts.map(w => w.distanceKm)) * 10) / 10;
 
 /** The Monday before the date. A Monday counts towards the week before it. */
 function weekStart(date: string): string {
   const day = new Date(date);
-  day.setUTCDate(day.getUTCDate() - (((day.getUTCDay() + 6) % 7) || 7));
+  day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7 || 7));
   return day.toISOString().slice(0, 10);
 }
 
 /** `plan` is in date order. */
 function buildStats(plan: TrainingWorkout[], today: string): TrainingStats {
-  const completed = plan.filter((w) => w.status === 'completed');
-  const upcoming = plan.filter((w) => w.status === 'planned' && w.date >= today);
+  const completed = plan.filter(w => w.status === 'completed');
+  const upcoming = plan.filter(w => w.status === 'planned' && w.date >= today);
 
   const weeks = new Map<string, TrainingWorkout[]>();
   for (const workout of plan) {
@@ -46,7 +46,7 @@ function buildStats(plan: TrainingWorkout[], today: string): TrainingStats {
     totalPlannedKm: totalKm(plan),
     completedKm: totalKm(completed),
     completedCount: completed.length,
-    skippedCount: plan.filter((w) => w.status === 'skipped').length,
+    skippedCount: plan.filter(w => w.status === 'skipped').length,
     upcomingCount: upcoming.length,
     planStartDate: plan[0]?.date ?? null,
     planEndDate: plan.at(-1)?.date ?? null,
@@ -60,7 +60,7 @@ function buildStats(plan: TrainingWorkout[], today: string): TrainingStats {
 }
 
 export const GET = cachedRoute<{ range: string }, TrainingAPIResponse>({
-  params: (query) => {
+  params: query => {
     const range = query.get('range');
     return { range: range === 'upcoming' || range === 'week' ? range : 'all' };
   },

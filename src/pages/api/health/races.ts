@@ -15,7 +15,7 @@ const emptyResponse: RacesAPIResponse = {
 
 async function buildTargetRaceInfo(db: Database, races: RaceWithResult[], now: Date): Promise<TargetRaceInfo | null> {
   const [next] = races
-    .filter((r) => r.status === 'target')
+    .filter(r => r.status === 'target')
     .sort((a, b) => (a.date === b.date ? a.id - b.id : a.date < b.date ? -1 : 1));
   if (!next) return null;
 
@@ -24,7 +24,7 @@ async function buildTargetRaceInfo(db: Database, races: RaceWithResult[], now: D
   const daysUntil = Math.max(0, Math.ceil((raceDate.getTime() - now.getTime()) / DAY_MS));
 
   // Predict from the most recent completed race with a chip time
-  const latest = races.find((r) => r.status === 'completed' && r.result?.chipTime);
+  const latest = races.find(r => r.status === 'completed' && r.result?.chipTime);
   const predictions = latest?.result?.chipTime ? predictFromRace(latest.result.chipTime, latest.distance) : [];
 
   const avgPace = await getAvgPace(db, new Date(now.getTime() - 30 * DAY_MS).toISOString(), now.toISOString());
@@ -60,15 +60,15 @@ function buildStats(completed: RaceWithResult[]): RaceStats {
 }
 
 export const GET = cachedRoute<{ target: string }, RacesAPIResponse | Pick<RacesAPIResponse, 'target'>>({
-  params: (query) => ({ target: query.get('target') === '1' ? '1' : '' }),
+  params: query => ({ target: query.get('target') === '1' ? '1' : '' }),
   empty: () => emptyResponse,
   load: async (db, params, now) => {
     const races = await getRacesWithResults(db);
     const target = await buildTargetRaceInfo(db, races, now);
     if (params.target) return { target };
 
-    const completed = races.filter((r) => r.status === 'completed');
-    const upcoming = races.filter((r) => r.status === 'upcoming' || r.status === 'target');
+    const completed = races.filter(r => r.status === 'completed');
+    const upcoming = races.filter(r => r.status === 'upcoming' || r.status === 'target');
     return { completed, upcoming, target, stats: buildStats(completed) };
   },
 });

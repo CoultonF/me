@@ -32,7 +32,7 @@ function contributionStats(contributions: { count: number }[]) {
 }
 
 export const GET = cachedRoute({
-  params: (query) => {
+  params: query => {
     const range = query.get('range') ?? '';
     return { range: RANGE_DAYS.has(range) ? range : '90d' };
   },

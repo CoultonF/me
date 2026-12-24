@@ -13,7 +13,7 @@ export const GET = cachedRoute({
   load: async (db, { today }, now) => {
     const ninetyDaysAgo = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     const [log, injuryPeriod] = await Promise.all([getRehabLogRange(db, ninetyDaysAgo, today), getInjuryPeriod(db)]);
-    const completedIds = log.filter((r) => r.date === today).map((r) => r.exerciseId);
+    const completedIds = log.filter(r => r.date === today).map(r => r.exerciseId);
 
     return { today: { date: today, completedIds }, stats: getRehabStats(log, today), injuryPeriod };
   },

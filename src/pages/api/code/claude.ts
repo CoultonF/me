@@ -11,7 +11,7 @@ const emptyResponse = {
 };
 
 function buildTotals(daily: Daily) {
-  const total = (field: Exclude<keyof Daily[number], 'date'>) => sum(daily.map((day) => day[field]));
+  const total = (field: Exclude<keyof Daily[number], 'date'>) => sum(daily.map(day => day[field]));
   const editAccepted = total('editAccepted');
   const edits = editAccepted + total('editRejected');
   const inputTokens = total('inputTokens');
@@ -33,7 +33,7 @@ function buildTotals(daily: Daily) {
 }
 
 export const GET = cachedRoute({
-  params: (query) => ({ range: query.get('range') === '90d' ? '90d' : '30d' }),
+  params: query => ({ range: query.get('range') === '90d' ? '90d' : '30d' }),
   empty: () => emptyResponse,
   load: async (db, { range }, now) => {
     const days = range === '90d' ? 90 : 30;
