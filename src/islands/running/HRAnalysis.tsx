@@ -7,7 +7,7 @@ import {
   YAxis,
   Tooltip,
   ResponsiveContainer,
-} from 'recharts';
+} from '../charts';
 import type { HRZoneDistribution, PaceHRPoint, Workout } from '../../lib/types/activity';
 
 interface Props {

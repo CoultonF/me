@@ -7,7 +7,7 @@ import {
   Tooltip,
   ResponsiveContainer,
   Legend,
-} from 'recharts';
+} from '../charts';
 import type { WeeklyDistance } from '../../lib/types/activity';
 
 interface PlannedWeek {

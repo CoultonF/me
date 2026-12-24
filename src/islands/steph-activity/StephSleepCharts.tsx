@@ -7,7 +7,7 @@ import {
   Tooltip,
   ResponsiveContainer,
   Legend,
-} from 'recharts';
+} from '../charts';
 import type { StephSleepSession, StephSleepStats } from '../../lib/types/steph-activity';
 import { smoothToWeekly } from '../shared/smoothData';
 

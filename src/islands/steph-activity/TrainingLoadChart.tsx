@@ -9,7 +9,7 @@ import {
   ResponsiveContainer,
   Legend,
   ReferenceLine,
-} from 'recharts';
+} from '../charts';
 import type { StephActivityDay } from '../../lib/types/steph-activity';
 
 interface Props {

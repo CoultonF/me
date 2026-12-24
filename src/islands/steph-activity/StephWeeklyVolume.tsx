@@ -5,7 +5,7 @@ import {
   YAxis,
   Tooltip,
   ResponsiveContainer,
-} from 'recharts';
+} from '../charts';
 import type { WeeklyWorkoutVolume } from '../../lib/types/steph-activity';
 
 interface Props {

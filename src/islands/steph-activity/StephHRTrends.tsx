@@ -6,7 +6,7 @@ import {
   YAxis,
   Tooltip,
   ResponsiveContainer,
-} from 'recharts';
+} from '../charts';
 import type { StephHeartRateDay } from '../../lib/types/steph-activity';
 import { smoothToWeekly } from '../shared/smoothData';
 

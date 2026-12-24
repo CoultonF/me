@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
+import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from '../charts';
 import type { ActivityDay } from '../../lib/types/activity';
 import { smoothToWeekly } from '../shared/smoothData';
 

@@ -1,4 +1,4 @@
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from '../charts';
 import type { InsulinDailyTotal } from '../../lib/types/insulin';
 
 interface Props {

@@ -7,7 +7,7 @@ import {
   YAxis,
   Tooltip,
   ResponsiveContainer,
-} from 'recharts';
+} from '../charts';
 import type { MergedDay, WeeklyAggregate } from './types';
 
 interface Props {

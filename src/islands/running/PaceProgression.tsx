@@ -7,7 +7,7 @@ import {
   Tooltip,
   ResponsiveContainer,
   Legend,
-} from 'recharts';
+} from '../charts';
 import type { PaceDataPoint } from '../../lib/types/activity';
 
 interface Props {

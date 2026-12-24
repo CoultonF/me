@@ -11,7 +11,7 @@ import {
   Tooltip,
   ResponsiveContainer,
   ReferenceArea,
-} from 'recharts';
+} from '../charts';
 import type { GlucoseReading } from '../../lib/types/glucose';
 import type { InsulinDose, InsulinAPIResponse } from '../../lib/types/insulin';
 
@@ -168,7 +168,8 @@ function AggTooltip({ active, payload, showBands = true }: { active?: boolean; p
 
 // ── Glucose zone bands (shared) ──
 
-function ZoneBands({ tsMin, tsMax, yMax }: { tsMin: number; tsMax: number; yMax: number }) {
+// Called as a function: a chart only sees parts that are its direct children.
+function zoneBands({ tsMin, tsMax, yMax }: { tsMin: number; tsMax: number; yMax: number }) {
   return (
     <>
       <ReferenceArea y1={0} y2={3.85} x1={tsMin} x2={tsMax} fill="var(--color-glucose-zone-low)" fillOpacity={0.18} />
@@ -411,7 +412,7 @@ function ScatterDotChart({ readings }: { readings: GlucoseReading[] }) {
       </div>
       <ResponsiveContainer width="100%" height={300}>
         <ScatterChart margin={{ top: 5, right: 0, left: 5, bottom: 0 }}>
-          <ZoneBands tsMin={tsMin} tsMax={tsMax} yMax={yMax} />
+          {zoneBands({ tsMin, tsMax, yMax })}
           <XAxis
             dataKey="ts"
             type="number"
@@ -493,7 +494,7 @@ function AggregatedChart({ readings, range }: { readings: GlucoseReading[]; rang
       </div>
       <ResponsiveContainer width="100%" height={300}>
         <ComposedChart data={data} margin={{ top: 5, right: 0, left: 5, bottom: 0 }}>
-          <ZoneBands tsMin={tsMin} tsMax={tsMax} yMax={yMax} />
+          {zoneBands({ tsMin, tsMax, yMax })}
           <XAxis
             dataKey="ts"
             type="number"
