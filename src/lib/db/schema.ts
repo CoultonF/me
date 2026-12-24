@@ -1,4 +1,4 @@
-import { sqliteTable, text, real, integer, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, real, integer, index, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 export const glucoseReadings = sqliteTable('glucose_readings', {
   id: integer('id').primaryKey({ autoIncrement: true }),
@@ -21,6 +21,32 @@ export const insulinDoses = sqliteTable('insulin_doses', {
 }, (table) => [
   uniqueIndex('insulin_doses_ts_type_idx').on(table.timestamp, table.type),
 ]);
+
+// ── Daily totals of the two tables above, one row per UTC day (see rollups.ts) ──
+
+export const glucoseDaily = sqliteTable('glucose_daily', {
+  date: text('date').primaryKey(), // YYYY-MM-DD
+  count: integer('count').notNull(),
+  sum: real('sum').notNull(), // mmol/L
+  min: real('min').notNull(),
+  max: real('max').notNull(),
+  low: integer('low').notNull(), // readings below 3.9
+  normal: integer('normal').notNull(), // 3.9 to 10.0
+  high: integer('high').notNull(), // above 10.0, up to 13.9
+  veryHigh: integer('very_high').notNull(), // above 13.9
+  // Every nth reading by id, as JSON [time, value, trend] in time order. Each chart range uses one of them.
+  every3rd: text('every_3rd').notNull(),
+  every4th: text('every_4th').notNull(),
+  every17th: text('every_17th').notNull(),
+  every52nd: text('every_52nd').notNull(),
+});
+
+export const insulinDaily = sqliteTable('insulin_daily', {
+  date: text('date').primaryKey(), // YYYY-MM-DD
+  bolusTotal: real('bolus_total').notNull(), // units
+  basalTotal: real('basal_total').notNull(), // units
+  bolusCount: integer('bolus_count').notNull(),
+});
 
 export const activitySummaries = sqliteTable('activity_summaries', {
   id: integer('id').primaryKey({ autoIncrement: true }),
@@ -118,6 +144,7 @@ export const githubEvents = sqliteTable('github_events', {
   timestamp: text('timestamp').notNull(),
 }, (table) => [
   uniqueIndex('github_events_type_ts_repo_idx').on(table.type, table.timestamp, table.repo),
+  index('github_events_timestamp_idx').on(table.timestamp),
 ]);
 
 export const githubLanguages = sqliteTable('github_languages', {
