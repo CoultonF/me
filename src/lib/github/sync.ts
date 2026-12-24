@@ -128,22 +128,18 @@ export async function syncGitHub(db: Database, env: GitHubSyncEnv): Promise<Sync
   try {
     // Sync contributions
     const contributions = await fetchContributions(token, username);
-    // Counts derived from events are too low, so they may only raise a stored count
-    const shouldUpdate = contributions.some((c) => c.fromEvents)
-      ? sql`excluded.count > ${githubContributions.count}`
-      : sql`excluded.count IS NOT ${githubContributions.count}`;
+    const fromEvents = contributions.some((c) => c.fromEvents);
     await runBatch(
       db,
-      chunk(contributions, CONTRIBUTIONS_PER_STATEMENT).map((rows) =>
-        db
+      chunk(contributions, CONTRIBUTIONS_PER_STATEMENT).map((rows) => {
+        const insert = db
           .insert(githubContributions)
-          .values(rows.map((c) => ({ date: c.date, count: c.contributionCount })))
-          .onConflictDoUpdate({
-            target: githubContributions.date,
-            set: { count: sql`excluded.count` },
-            setWhere: shouldUpdate,
-          }),
-      ),
+          .values(rows.map((c) => ({ date: c.date, count: c.contributionCount })));
+        // Counts derived from events are an estimate, so they never replace a stored count
+        return fromEvents
+          ? insert.onConflictDoNothing()
+          : insert.onConflictDoUpdate(replaceIfChanged(githubContributions, githubContributions.date));
+      }),
     );
     contribCount = contributions.length;
 

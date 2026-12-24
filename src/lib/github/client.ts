@@ -7,7 +7,7 @@ const HEADERS = (token: string) => ({
 interface ContributionDay {
   date: string;
   contributionCount: number;
-  /** Set when the count was derived from recent events, which undercounts. */
+  /** Set when the count is an estimate from recent events, used when GraphQL is unavailable. */
   fromEvents?: true;
 }
 
