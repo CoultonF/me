@@ -45,6 +45,20 @@ const cases: [name: string, headers: Record<string, string>, expected: boolean][
   ['HS256', cookie(await hs256), false],
 ];
 
+const hosts: [host: string, expected: boolean][] = [
+  ['coultonf.com', true],
+  ['www.coultonf.com', true],
+  ['me.pages.dev', false],
+  ['abc123.me.pages.dev', false],
+  ['coultonf.com.example.com', false],
+];
+
+for (const [host, expected] of hosts) {
+  test(`${expected ? 'accepts' : 'rejects'}: valid token on ${host}`, async () => {
+    assert.equal(await hasAccessLogin(new Request(`https://${host}/private`, { headers: cookie(valid) }), keys), expected);
+  });
+}
+
 for (const [name, headers, expected] of cases) {
   test(`${expected ? 'accepts' : 'rejects'}: ${name}`, async () => {
     assert.equal(await hasAccessLogin(new Request('https://coultonf.com/private', { headers }), keys), expected);

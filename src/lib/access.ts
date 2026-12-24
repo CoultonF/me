@@ -3,6 +3,8 @@ import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose';
 const ISSUER = 'https://coultonf.cloudflareaccess.com';
 // Public: it is part of the login URL. The same for every /private path.
 const AUDIENCE = '5922e1093e68a4fb15d21c173765e056efbb4428b1e5033a5e4b07170b8e748d';
+// Every deployment also answers on its own pages.dev address. A login never counts there.
+const HOSTS = ['coultonf.com', 'www.coultonf.com'];
 
 const teamKeys = createRemoteJWKSet(new URL(`${ISSUER}/cdn-cgi/access/certs`));
 
@@ -21,6 +23,7 @@ function getAccessToken(headers: Headers): string | undefined {
 
 /** Whether the request carries a valid Cloudflare Access login. Any failure means no. */
 export async function hasAccessLogin(request: Request, keys: JWTVerifyGetKey = teamKeys): Promise<boolean> {
+  if (!HOSTS.includes(new URL(request.url).hostname)) return false;
   const token = getAccessToken(request.headers);
   if (!token) return false;
 
