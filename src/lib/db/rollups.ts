@@ -4,7 +4,8 @@ import { glucoseDaily, glucoseReadings, insulinDaily, insulinDoses } from './sch
 import { replaceIfChanged } from './upsert';
 
 // Daily totals of the raw tables, so long ranges read one row per day. The raw rows stay the source of truth:
-// whatever inserts them must refresh the days it touched. migrations/0009_daily_rollups.sql holds the same sums.
+// whatever inserts them must refresh the days it touched in the same transaction.
+// migrations/0009_daily_rollups.sql holds the same sums.
 
 const { id, timestamp, value, trend } = glucoseReadings;
 
@@ -47,34 +48,30 @@ function dayAfter(day: string): string {
   return new Date(Date.parse(`${day}T00:00:00Z`) + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
-/** Recomputes `glucose_daily` for the given UTC days (YYYY-MM-DD). Days that did not change are not written. */
-export async function refreshGlucoseDays(db: Database, days: string[]): Promise<void> {
-  for (const day of days) {
-    await db
-      .insert(glucoseDaily)
-      .select(
-        db
-          .select({ ...glucoseTotals, ...glucoseSamples })
-          .from(glucoseReadings)
-          .where(and(gte(timestamp, day), lt(timestamp, dayAfter(day))))
-          .groupBy(sql`1`),
-      )
-      .onConflictDoUpdate(replaceIfChanged(glucoseDaily, glucoseDaily.date));
-  }
+/** Statement that recomputes one UTC day (YYYY-MM-DD) of `glucose_daily`. Writes nothing when the day did not change. */
+export function refreshGlucoseDay(db: Database, day: string) {
+  return db
+    .insert(glucoseDaily)
+    .select(
+      db
+        .select({ ...glucoseTotals, ...glucoseSamples })
+        .from(glucoseReadings)
+        .where(and(gte(timestamp, day), lt(timestamp, dayAfter(day))))
+        .groupBy(sql`1`),
+    )
+    .onConflictDoUpdate(replaceIfChanged(glucoseDaily, glucoseDaily.date));
 }
 
-/** Recomputes `insulin_daily` for the given UTC days (YYYY-MM-DD). Days that did not change are not written. */
-export async function refreshInsulinDays(db: Database, days: string[]): Promise<void> {
-  for (const day of days) {
-    await db
-      .insert(insulinDaily)
-      .select(
-        db
-          .select(insulinTotals)
-          .from(insulinDoses)
-          .where(and(gte(insulinDoses.timestamp, day), lt(insulinDoses.timestamp, dayAfter(day))))
-          .groupBy(sql`1`),
-      )
-      .onConflictDoUpdate(replaceIfChanged(insulinDaily, insulinDaily.date));
-  }
+/** Statement that recomputes one UTC day (YYYY-MM-DD) of `insulin_daily`. Writes nothing when the day did not change. */
+export function refreshInsulinDay(db: Database, day: string) {
+  return db
+    .insert(insulinDaily)
+    .select(
+      db
+        .select(insulinTotals)
+        .from(insulinDoses)
+        .where(and(gte(insulinDoses.timestamp, day), lt(insulinDoses.timestamp, dayAfter(day))))
+        .groupBy(sql`1`),
+    )
+    .onConflictDoUpdate(replaceIfChanged(insulinDaily, insulinDaily.date));
 }

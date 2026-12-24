@@ -1,6 +1,8 @@
 import { and, gte, lte, sql } from 'drizzle-orm';
+import type { BatchItem } from 'drizzle-orm/batch';
 import { glucoseReadings, insulinDoses, runningSessions, activitySummaries } from '../db/schema';
-import { refreshGlucoseDays, refreshInsulinDays } from '../db/rollups';
+import { chunk, runBatch } from '../db/batch';
+import { refreshGlucoseDay, refreshInsulinDay } from '../db/rollups';
 import { errorMessage } from '../errors';
 import { getTidepoolSession, fetchCGMData, fetchInsulinData, fetchActivityData } from './client';
 import type { TidepoolPhysicalActivity, TidepoolSession } from './client';
@@ -47,38 +49,28 @@ interface StoreOptions<T> {
   label: string;
   rows: T[];
   batchSize: number;
-  /** Inserts one batch and returns the rows that were not already stored. */
-  insert: (batch: T[]) => Promise<unknown[]>;
-  refreshDays: (days: string[]) => Promise<void>;
+  /** Must return the rows it stored. */
+  insert: (rows: T[]) => BatchItem<'sqlite'>;
+  refreshDay: (day: string) => BatchItem<'sqlite'>;
 }
 
-async function storeRows<T extends { timestamp: string }>({
-  label,
-  rows,
-  batchSize,
-  insert,
-  refreshDays,
-}: StoreOptions<T>): Promise<SyncResult> {
+async function storeRows<T extends { timestamp: string }>(
+  db: Database,
+  { label, rows, batchSize, insert, refreshDay }: StoreOptions<T>,
+): Promise<SyncResult> {
   const errors: string[] = [];
   let inserted = 0;
 
-  for (let i = 0; i < rows.length; i += batchSize) {
+  for (const [day, dayRows] of Map.groupBy(rows, row => row.timestamp.slice(0, 10))) {
     try {
-      inserted += (await insert(rows.slice(i, i + batchSize))).length;
+      // One transaction, so the totals of a day always match its stored rows
+      const results = await runBatch(db, [...chunk(dayRows, batchSize).map(insert), refreshDay(day)]);
+      inserted += results.slice(0, -1).flat().length;
     } catch (e) {
-      const msg = `${label} batch failed at offset ${i}: ${errorMessage(e)}`;
+      const msg = `${label} for ${day} failed: ${errorMessage(e)}`;
       console.error(`[sync] ${msg}`);
       errors.push(msg);
     }
-  }
-
-  // Every fetched day, not only days that gained rows: if a run dies before this point, the next one catches up
-  try {
-    await refreshDays([...new Set(rows.map(row => row.timestamp.slice(0, 10)))]);
-  } catch (e) {
-    const msg = `${label} daily totals refresh failed: ${errorMessage(e)}`;
-    console.error(`[sync] ${msg}`);
-    errors.push(msg);
   }
 
   console.log(`[sync] ${label}: inserted ${inserted} of ${rows.length} fetched`);
@@ -112,7 +104,7 @@ export async function syncGlucoseReadings(
     return { inserted: 0, skipped: 0 };
   }
 
-  return storeRows({
+  return storeRows(db, {
     label: 'Glucose',
     rows: readings,
     batchSize: 20, // D1 has a 100-binding limit per query; each row = 5 params
@@ -129,7 +121,7 @@ export async function syncGlucoseReadings(
         )
         .onConflictDoNothing()
         .returning({ timestamp: glucoseReadings.timestamp }),
-    refreshDays: days => refreshGlucoseDays(db, days),
+    refreshDay: day => refreshGlucoseDay(db, day),
   });
 }
 
@@ -173,7 +165,7 @@ export async function syncInsulinDoses(
     return { inserted: 0, skipped: 0 };
   }
 
-  return storeRows({
+  return storeRows(db, {
     label: 'Insulin',
     rows,
     batchSize: 14, // D1 has a 100-binding limit; each row = 7 params (incl auto id)
@@ -183,7 +175,7 @@ export async function syncInsulinDoses(
         .values(batch)
         .onConflictDoNothing()
         .returning({ timestamp: insulinDoses.timestamp }),
-    refreshDays: days => refreshInsulinDays(db, days),
+    refreshDay: day => refreshInsulinDay(db, day),
   });
 }
 

@@ -1,9 +1,9 @@
 import { and, eq, sql } from 'drizzle-orm';
-import type { BatchItem } from 'drizzle-orm/batch';
 import { githubContributions, githubRepos, githubEvents, githubLanguages } from '../db/schema';
 import { fetchContributions, fetchRepos, fetchRepoLanguages, fetchEvents } from './client';
 import type { GitHubEvent, GitHubRepo } from './client';
 import { errorMessage } from '../errors';
+import { chunk, runBatch } from '../db/batch';
 import { replaceIfChanged } from '../db/upsert';
 import type { Database } from '../db/client';
 
@@ -68,17 +68,6 @@ const CONTRIBUTIONS_PER_STATEMENT = 50; // 2 per row
 const EVENTS_PER_STATEMENT = 20; // 5 per row
 const REPOS_PER_STATEMENT = 9; // 11 per row
 const LANGUAGES_PER_STATEMENT = 33; // 3 per row
-
-function chunk<T>(rows: T[], size: number): T[][] {
-  const chunks: T[][] = [];
-  for (let i = 0; i < rows.length; i += size) chunks.push(rows.slice(i, i + size));
-  return chunks;
-}
-
-async function runBatch(db: Database, statements: BatchItem<'sqlite'>[]) {
-  const [first, ...rest] = statements;
-  if (first) await db.batch([first, ...rest]);
-}
 
 function upsertRepos(db: Database, repos: GitHubRepo[]) {
   return chunk(repos, REPOS_PER_STATEMENT).map((rows) =>
