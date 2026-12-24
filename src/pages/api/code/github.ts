@@ -1,19 +1,11 @@
-import type { APIRoute } from 'astro';
-import { getCloudflareEnv } from '@/lib/env';
-import { createDb } from '@/lib/db/client';
-import {
-  getGitHubContributions,
-  getGitHubContributionStats,
-  getGitHubRepos,
-  getGitHubLanguages,
-  getGitHubEvents,
-} from '@/lib/db/queries';
+import { cachedRoute } from '@/lib/api';
+import { getGitHubContributions, getGitHubRepos, getGitHubLanguages, getGitHubEvents } from '@/lib/db/queries';
 
-const RANGE_DAYS: Record<string, number> = {
-  '30d': 30,
-  '90d': 90,
-  '365d': 365,
-};
+const RANGE_DAYS = new Map([
+  ['30d', 30],
+  ['90d', 90],
+  ['365d', 365],
+]);
 
 const emptyResponse = {
   contributions: [],
@@ -25,47 +17,38 @@ const emptyResponse = {
   recentEvents: [],
 };
 
-export const GET: APIRoute = async ({ url }) => {
-  try {
-    const cfEnv = await getCloudflareEnv();
-    if (!cfEnv) {
-      return new Response(JSON.stringify(emptyResponse), {
-        headers: { 'Content-Type': 'application/json' },
-      });
-    }
+function contributionStats(contributions: { count: number }[]) {
+  let totalContributions = 0;
+  let currentStreak = 0; // the last run of days with contributions, even when it ended before today
+  let longestStreak = 0;
+  let streak = 0;
+  for (const { count } of contributions) {
+    totalContributions += count;
+    streak = count > 0 ? streak + 1 : 0;
+    if (streak > 0) currentStreak = streak;
+    longestStreak = Math.max(longestStreak, streak);
+  }
+  return { totalContributions, currentStreak, longestStreak };
+}
 
-    const db = createDb(cfEnv.DB);
-    const range = url.searchParams.get('range') ?? '90d';
-    const days = RANGE_DAYS[range] ?? 90;
-
-    const now = new Date();
+export const GET = cachedRoute({
+  params: query => {
+    const range = query.get('range') ?? '';
+    return { range: RANGE_DAYS.has(range) ? range : '90d' };
+  },
+  empty: () => emptyResponse,
+  load: async (db, { range }, now) => {
+    const days = RANGE_DAYS.get(range) ?? 90;
     const startDate = new Date(now.getTime() - days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     const endDate = now.toISOString().slice(0, 10);
 
-    const [contributions, stats, repos, languages, recentEvents] = await Promise.all([
+    const [contributions, repos, languages, recentEvents] = await Promise.all([
       getGitHubContributions(db, startDate, endDate),
-      getGitHubContributionStats(db, startDate, endDate),
       getGitHubRepos(db, 20),
       getGitHubLanguages(db),
       getGitHubEvents(db, 30),
     ]);
 
-    return new Response(JSON.stringify({
-      contributions,
-      totalContributions: stats.total,
-      currentStreak: stats.currentStreak,
-      longestStreak: stats.longestStreak,
-      repos,
-      languages,
-      recentEvents,
-    }), {
-      headers: { 'Content-Type': 'application/json' },
-    });
-  } catch (e) {
-    console.error('[api/code/github]', e);
-    return new Response(JSON.stringify(emptyResponse), {
-      status: 500,
-      headers: { 'Content-Type': 'application/json' },
-    });
-  }
-};
+    return { contributions, ...contributionStats(contributions), repos, languages, recentEvents };
+  },
+});

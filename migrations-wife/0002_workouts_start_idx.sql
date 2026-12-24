@@ -1,0 +1,1 @@
+CREATE INDEX `workouts_start_idx` ON `workouts` (`start_time`);

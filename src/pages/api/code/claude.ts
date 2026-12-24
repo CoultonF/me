@@ -1,50 +1,50 @@
-import type { APIRoute } from 'astro';
-import { getCloudflareEnv } from '@/lib/env';
-import { createDb } from '@/lib/db/client';
-import { getClaudeCodeDaily, getClaudeCodeByModel, getClaudeCodeTotals } from '@/lib/db/queries';
+import { cachedRoute } from '@/lib/api';
+import { getClaudeCodeDaily, getClaudeCodeByModel } from '@/lib/db/queries';
+import { sum } from '@/lib/sum';
 
-const RANGE_DAYS: Record<string, number> = {
-  '30d': 30,
-  '90d': 90,
-};
+type Daily = Awaited<ReturnType<typeof getClaudeCodeDaily>>;
 
 const emptyResponse = {
   daily: [],
   byModel: [],
-  totals: { sessions: 0, linesAdded: 0, linesRemoved: 0, commits: 0, pullRequests: 0, editAcceptRate: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, costCents: 0, days: 0 },
+  totals: buildTotals([]),
 };
 
-export const GET: APIRoute = async ({ url }) => {
-  try {
-    const cfEnv = await getCloudflareEnv();
-    if (!cfEnv) {
-      return new Response(JSON.stringify(emptyResponse), {
-        headers: { 'Content-Type': 'application/json' },
-      });
-    }
+function buildTotals(daily: Daily) {
+  const total = (field: Exclude<keyof Daily[number], 'date'>) => sum(daily.map(day => day[field]));
+  const editAccepted = total('editAccepted');
+  const edits = editAccepted + total('editRejected');
+  const inputTokens = total('inputTokens');
+  const outputTokens = total('outputTokens');
 
-    const db = createDb(cfEnv.DB);
-    const range = url.searchParams.get('range') ?? '30d';
-    const days = RANGE_DAYS[range] ?? 30;
+  return {
+    sessions: total('sessions'),
+    linesAdded: total('linesAdded'),
+    linesRemoved: total('linesRemoved'),
+    commits: total('commits'),
+    pullRequests: total('pullRequests'),
+    editAcceptRate: edits > 0 ? Math.round((editAccepted / edits) * 100) : 0,
+    inputTokens,
+    outputTokens,
+    totalTokens: inputTokens + outputTokens,
+    costCents: total('costCents'),
+    days: daily.length,
+  };
+}
 
-    const now = new Date();
+export const GET = cachedRoute({
+  params: query => ({ range: query.get('range') === '90d' ? '90d' : '30d' }),
+  empty: () => emptyResponse,
+  load: async (db, { range }, now) => {
+    const days = range === '90d' ? 90 : 30;
     const startDate = new Date(now.getTime() - days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     const endDate = now.toISOString().slice(0, 10);
 
-    const [daily, byModel, totals] = await Promise.all([
+    const [daily, byModel] = await Promise.all([
       getClaudeCodeDaily(db, startDate, endDate),
       getClaudeCodeByModel(db, startDate, endDate),
-      getClaudeCodeTotals(db, startDate, endDate),
     ]);
 
-    return new Response(JSON.stringify({ daily, byModel, totals }), {
-      headers: { 'Content-Type': 'application/json' },
-    });
-  } catch (e) {
-    console.error('[api/code/claude]', e);
-    return new Response(JSON.stringify(emptyResponse), {
-      status: 500,
-      headers: { 'Content-Type': 'application/json' },
-    });
-  }
-};
+    return { daily, byModel, totals: buildTotals(daily) };
+  },
+});

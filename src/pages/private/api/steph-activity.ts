@@ -7,11 +7,12 @@ import {
   getStephHeartRate,
   getStephSleep,
   getStephVitals,
-  getStephActivityStats,
-  getStephWorkoutStats,
-  getStephSleepStats,
-  getStephWeeklyWorkoutVolume,
-  getStephWorkoutTypeBreakdown,
+  fillExerciseMinutes,
+  computeStephActivityStats,
+  computeStephWorkoutStats,
+  computeStephSleepStats,
+  computeStephWeeklyVolume,
+  computeStephTypeBreakdown,
   computeStephHRZones,
 } from '@/lib/db/wife-queries';
 import type { StephActivityAPIResponse } from '@/lib/types/steph-activity';
@@ -55,7 +56,7 @@ export const GET: APIRoute = async ({ url }) => {
     let startDate: string;
     let endDate: string;
 
-    if (/^\d{4}$/.test(range)) {
+    if (/^20\d\d$/.test(range)) {
       // Year range: "2025", "2024", etc.
       startDate = `${range}-01-01`;
       const yearEnd = `${parseInt(range) + 1}-01-01`;
@@ -66,46 +67,32 @@ export const GET: APIRoute = async ({ url }) => {
       endDate = now.toISOString().slice(0, 10);
     }
 
-    const [
-      dailyActivity,
-      workoutsData,
-      heartRate,
-      sleep,
-      vitalsData,
-      activityStats,
-      workoutStats,
-      sleepStats,
-      weeklyWorkoutVolume,
-      workoutTypeBreakdown,
-    ] = await Promise.all([
+    const [days, workoutRows, heartRate, sleep, vitals] = await Promise.all([
       getStephDailyActivity(db, startDate, endDate),
-      getStephWorkouts(db, startDate, endDate + 'T23:59:59'),
+      getStephWorkouts(db, startDate, endDate),
       getStephHeartRate(db, startDate, endDate),
       getStephSleep(db, startDate, endDate),
       getStephVitals(db, startDate, endDate),
-      getStephActivityStats(db, startDate, endDate),
-      getStephWorkoutStats(db, startDate, endDate + 'T23:59:59'),
-      getStephSleepStats(db, startDate, endDate),
-      getStephWeeklyWorkoutVolume(db, startDate, endDate + 'T23:59:59'),
-      getStephWorkoutTypeBreakdown(db, startDate, endDate + 'T23:59:59'),
     ]);
 
-    const hrZones = computeStephHRZones(workoutsData);
+    const dailyActivity = fillExerciseMinutes(days, workoutRows);
+    const inRange = workoutRows.filter(w => w.startTime >= startDate && w.startTime <= `${endDate}T23:59:59`);
+    const workouts = inRange.map(({ day: _day, weekStart: _weekStart, ...workout }) => workout);
 
     const body: StephActivityAPIResponse = {
       dailyActivity,
-      workouts: workoutsData,
+      workouts,
       heartRate,
       sleep,
-      vitals: vitalsData,
-      activityStats,
-      workoutStats,
-      sleepStats,
-      hrZones,
-      workoutTypeBreakdown,
-      weeklyWorkoutVolume,
+      vitals,
+      activityStats: computeStephActivityStats(dailyActivity),
+      workoutStats: computeStephWorkoutStats(workouts),
+      sleepStats: computeStephSleepStats(sleep),
+      hrZones: computeStephHRZones(workouts),
+      workoutTypeBreakdown: computeStephTypeBreakdown(workouts),
+      weeklyWorkoutVolume: computeStephWeeklyVolume(inRange),
       trainingLoadActivity: dailyActivity,
-      trainingLoadWorkouts: workoutsData,
+      trainingLoadWorkouts: workouts,
     };
 
     return new Response(JSON.stringify(body), {

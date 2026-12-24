@@ -1,4 +1,4 @@
-import { sqliteTable, text, real, integer, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, real, integer, index, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 export const dailyActivity = sqliteTable('daily_activity', {
   id: integer('id').primaryKey({ autoIncrement: true }),
@@ -26,6 +26,7 @@ export const workouts = sqliteTable('workouts', {
   updatedAt: text('updated_at'),
 }, (table) => [
   uniqueIndex('workouts_type_start_idx').on(table.workoutType, table.startTime),
+  index('workouts_start_idx').on(table.startTime),
 ]);
 
 export const heartRateDaily = sqliteTable('heart_rate_daily', {

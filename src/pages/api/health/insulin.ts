@@ -1,58 +1,53 @@
-import type { APIRoute } from 'astro';
-import { getCloudflareEnv } from '@/lib/env';
-import { createDb } from '@/lib/db/client';
-import { getInsulinRange, getInsulinDailyTotals, getInsulinStats } from '@/lib/db/queries';
-import type { InsulinAPIResponse } from '@/lib/types/insulin';
+import { cachedRoute } from '@/lib/api';
+import { getInsulinRange } from '@/lib/db/queries';
+import { getInsulinDaysSince, toDailyInsulin } from '@/lib/db/rollups';
+import type { InsulinAPIResponse, InsulinDailyTotal, InsulinStats } from '@/lib/types/insulin';
 
-const RANGE_MS: Record<string, number> = {
-  '24h': 24 * 60 * 60 * 1000,
-  '7d': 7 * 24 * 60 * 60 * 1000,
-  '30d': 30 * 24 * 60 * 60 * 1000,
-  '90d': 90 * 24 * 60 * 60 * 1000,
-  '365d': 365 * 24 * 60 * 60 * 1000,
-};
+const DAY_MS = 24 * 60 * 60 * 1000;
+const RANGE_DAYS = new Map([
+  ['24h', 1],
+  ['7d', 7],
+  ['30d', 30],
+  ['90d', 90],
+  ['365d', 365],
+]);
 
-const emptyResponse: InsulinAPIResponse = {
-  dailyTotals: [],
-  stats: { totalBolus: 0, totalBasal: 0, total: 0, avgDailyTotal: 0, bolusPercent: 0, basalPercent: 0, bolusCount: 0, days: 0 },
-};
+const oneDecimal = (units: number) => Math.round(units * 10) / 10;
 
-export const GET: APIRoute = async ({ url }) => {
-  try {
-    const cfEnv = await getCloudflareEnv();
-    if (!cfEnv) {
-      return new Response(JSON.stringify(emptyResponse), {
-        headers: { 'Content-Type': 'application/json' },
-      });
-    }
+/** Adds up the rounded daily totals, so the stats match the bars of the chart. */
+function buildStats(dailyTotals: InsulinDailyTotal[], bolusCount: number): InsulinStats {
+  const days = dailyTotals.length;
+  const totalBolus = dailyTotals.reduce((sum, day) => sum + day.bolusTotal, 0);
+  const totalBasal = dailyTotals.reduce((sum, day) => sum + day.basalTotal, 0);
+  const total = totalBolus + totalBasal;
 
-    const db = createDb(cfEnv.DB);
+  return {
+    totalBolus: oneDecimal(totalBolus),
+    totalBasal: oneDecimal(totalBasal),
+    total: oneDecimal(total),
+    avgDailyTotal: days > 0 ? oneDecimal(total / days) : 0,
+    bolusPercent: total > 0 ? Math.round((totalBolus / total) * 100) : 0,
+    basalPercent: total > 0 ? Math.round((totalBasal / total) * 100) : 0,
+    bolusCount,
+    days,
+  };
+}
 
-    const range = url.searchParams.get('range') ?? '7d';
-    const ms = RANGE_MS[range] ?? RANGE_MS['7d']!;
-
-    const now = new Date();
-    const startDate = new Date(now.getTime() - ms).toISOString();
-    const endDate = now.toISOString();
-
-    const dailyTotals = await getInsulinDailyTotals(db, startDate, endDate);
-    const stats = await getInsulinStats(db, startDate, endDate, dailyTotals);
-
-    const body: InsulinAPIResponse = { dailyTotals, stats };
-
-    // Only include raw doses for 24h (needed by glucose overlay)
-    if (range === '24h') {
-      body.doses = await getInsulinRange(db, startDate, endDate);
-    }
-
-    return new Response(JSON.stringify(body), {
-      headers: { 'Content-Type': 'application/json' },
-    });
-  } catch (e) {
-    console.error('[api/health/insulin]', e);
-    return new Response(JSON.stringify(emptyResponse), {
-      status: 500,
-      headers: { 'Content-Type': 'application/json' },
-    });
-  }
-};
+export const GET = cachedRoute<{ range: string }, InsulinAPIResponse>({
+  params: query => {
+    const range = query.get('range') ?? '7d';
+    return { range: RANGE_DAYS.has(range) ? range : '7d' };
+  },
+  empty: () => ({ dailyTotals: [], stats: buildStats([], 0) }),
+  load: async (db, { range }, now) => {
+    const start = new Date(now.getTime() - (RANGE_DAYS.get(range) ?? 7) * DAY_MS).toISOString();
+    const [days, doses] = await Promise.all([
+      getInsulinDaysSince(db, start),
+      // The glucose chart draws the single doses of the last day
+      range === '24h' ? getInsulinRange(db, start, now.toISOString()) : undefined,
+    ]);
+    const dailyTotals = toDailyInsulin(days);
+    const bolusCount = days.reduce((sum, day) => sum + day.bolusCount, 0);
+    return { dailyTotals, stats: buildStats(dailyTotals, bolusCount), ...(doses && { doses }) };
+  },
+});

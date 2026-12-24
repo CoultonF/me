@@ -1,8 +1,8 @@
-import type { APIRoute } from 'astro';
-import { getCloudflareEnv } from '@/lib/env';
-import { createDb } from '@/lib/db/client';
-import { getTrainingPlan, getTrainingPlanStats } from '@/lib/db/queries';
-import type { TrainingAPIResponse } from '@/lib/types/training';
+import { cachedRoute } from '@/lib/api';
+import { addDays } from '@/lib/dates';
+import { getTrainingPlan } from '@/lib/db/queries';
+import { sum } from '@/lib/sum';
+import type { TrainingAPIResponse, TrainingStats, TrainingWorkout } from '@/lib/types/training';
 
 const emptyResponse: TrainingAPIResponse = {
   workouts: [],
@@ -20,47 +20,58 @@ const emptyResponse: TrainingAPIResponse = {
   },
 };
 
-export const GET: APIRoute = async ({ url }) => {
-  try {
-    const cfEnv = await getCloudflareEnv();
-    if (!cfEnv) {
-      return new Response(JSON.stringify(emptyResponse), {
-        headers: { 'Content-Type': 'application/json' },
-      });
-    }
+const totalKm = (workouts: TrainingWorkout[]) => Math.round(sum(workouts.map(w => w.distanceKm)) * 10) / 10;
 
-    const db = createDb(cfEnv.DB);
-    const range = url.searchParams.get('range') ?? 'all';
+/** The Monday before the date. A Monday counts towards the week before it. */
+function weekStart(date: string): string {
+  return addDays(date, -((new Date(date).getUTCDay() + 6) % 7 || 7));
+}
 
-    let startDate: string | undefined;
-    let endDate: string | undefined;
-    const now = new Date();
-    const today = now.toISOString().slice(0, 10);
+/** `plan` is in date order. */
+function buildStats(plan: TrainingWorkout[], today: string): TrainingStats {
+  const completed = plan.filter(w => w.status === 'completed');
+  const upcoming = plan.filter(w => w.status === 'planned' && w.date >= today);
 
-    if (range === 'upcoming') {
-      startDate = today;
-    } else if (range === 'week') {
-      startDate = today;
-      const weekEnd = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
-      endDate = weekEnd.toISOString().slice(0, 10);
-    }
-    // range === 'all' leaves both undefined → returns everything
-
-    const [workouts, stats] = await Promise.all([
-      getTrainingPlan(db, startDate, endDate),
-      getTrainingPlanStats(db),
-    ]);
-
-    const body: TrainingAPIResponse = { workouts, stats };
-
-    return new Response(JSON.stringify(body), {
-      headers: { 'Content-Type': 'application/json' },
-    });
-  } catch (e) {
-    console.error('[api/health/training]', e);
-    return new Response(JSON.stringify(emptyResponse), {
-      status: 500,
-      headers: { 'Content-Type': 'application/json' },
-    });
+  const weeks = new Map<string, TrainingWorkout[]>();
+  for (const workout of plan) {
+    const start = weekStart(workout.date);
+    const week = weeks.get(start);
+    if (week) week.push(workout);
+    else weeks.set(start, [workout]);
   }
-};
+
+  return {
+    totalWorkouts: plan.length,
+    totalPlannedKm: totalKm(plan),
+    completedKm: totalKm(completed),
+    completedCount: completed.length,
+    skippedCount: plan.filter(w => w.status === 'skipped').length,
+    upcomingCount: upcoming.length,
+    planStartDate: plan[0]?.date ?? null,
+    planEndDate: plan.at(-1)?.date ?? null,
+    weeklyVolume: [...weeks].map(([start, workouts]) => ({
+      weekStart: start,
+      distanceKm: totalKm(workouts),
+      workoutCount: workouts.length,
+    })),
+    nextWorkout: upcoming[0] ?? null,
+  };
+}
+
+export const GET = cachedRoute<{ range: string }, TrainingAPIResponse>({
+  params: query => {
+    const range = query.get('range');
+    return { range: range === 'upcoming' || range === 'week' ? range : 'all' };
+  },
+  empty: () => emptyResponse,
+  load: async (db, { range }, now) => {
+    const plan = await getTrainingPlan(db);
+    const today = now.toISOString().slice(0, 10);
+    const weekEnd = addDays(today, 7);
+
+    const workouts = plan.filter(
+      ({ date }) => range === 'all' || (date >= today && (range === 'upcoming' || date <= weekEnd)),
+    );
+    return { workouts, stats: buildStats(plan, today) };
+  },
+});
