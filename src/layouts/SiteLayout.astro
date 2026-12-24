@@ -2,6 +2,7 @@
 import '@/styles/global.css';
 import { Image } from 'astro:assets';
 import { ClientRouter } from 'astro:transitions';
+import interFont from '@/assets/fonts/inter-latin-400-700.woff2?url';
 import profilePhoto from '@/assets/profile.jpg';
 
 interface Props {
@@ -37,9 +38,7 @@ const nav = [
   <meta property="og:description" content={description} />
   <meta property="og:image" content="/og-image.svg" />
   <meta name="twitter:card" content="summary_large_image" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="preload" href={interFont} as="font" type="font/woff2" crossorigin />
   <ClientRouter />
 
   <script is:inline>
