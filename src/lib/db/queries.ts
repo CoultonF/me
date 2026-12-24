@@ -1,4 +1,4 @@
-import { desc, asc, and, gte, lte, eq, sql, count, min } from 'drizzle-orm';
+import { desc, asc, and, gte, lt, lte, eq, sql, count, min } from 'drizzle-orm';
 import type { Database } from './client';
 import { glucoseReadings, insulinDoses, runningSessions, activitySummaries, races, raceResults, githubContributions, githubRepos, githubEvents, githubLanguages, claudeCodeDaily, claudeCodeModels, trainingPlan, gifts, rehabLog, hydrationLog, settings } from './schema';
 
@@ -832,12 +832,16 @@ export async function deleteGift(db: Database, id: number) {
 
 // ── Rehab log queries ──
 
-export async function getRehabLog(db: Database, date: string) {
-  const rows = await db
-    .select({ exerciseId: rehabLog.exerciseId })
-    .from(rehabLog)
-    .where(eq(rehabLog.date, date));
-  return rows.map((r) => r.exerciseId);
+/** Consecutive days in `dates` ending at `today`, or at the day before while `today` is not done yet. */
+function dayStreak(dates: Set<string>, today: string) {
+  const day = new Date(today);
+  if (!dates.has(today)) day.setUTCDate(day.getUTCDate() - 1);
+  let streak = 0;
+  while (dates.has(day.toISOString().slice(0, 10))) {
+    streak++;
+    day.setUTCDate(day.getUTCDate() - 1);
+  }
+  return streak;
 }
 
 export async function getRehabLogRange(db: Database, startDate: string, endDate: string) {
@@ -845,44 +849,18 @@ export async function getRehabLogRange(db: Database, startDate: string, endDate:
     .select({ date: rehabLog.date, exerciseId: rehabLog.exerciseId })
     .from(rehabLog)
     .where(and(gte(rehabLog.date, startDate), lte(rehabLog.date, endDate)))
-    .orderBy(rehabLog.date);
+    .orderBy(rehabLog.date, rehabLog.exerciseId);
 }
 
-export async function getRehabStats(db: Database, startDate: string, endDate: string) {
-  // Daily counts
-  const dailyCounts = await db
-    .select({
-      date: rehabLog.date,
-      count: count(),
-    })
-    .from(rehabLog)
-    .where(and(gte(rehabLog.date, startDate), lte(rehabLog.date, endDate)))
-    .groupBy(rehabLog.date)
-    .orderBy(rehabLog.date);
-
-  // Streak: consecutive days with at least 1 exercise ending at today or yesterday
-  let currentStreak = 0;
-  const dateSet = new Set(dailyCounts.map((d) => d.date));
-
-  for (let i = 0; i <= 365; i++) {
-    const d = new Date();
-    d.setDate(d.getDate() - i);
-    const key = d.toISOString().slice(0, 10);
-    if (dateSet.has(key)) {
-      currentStreak++;
-    } else if (i === 0) {
-      // Today hasn't been logged yet — check from yesterday
-      continue;
-    } else {
-      break;
-    }
-  }
+export function getRehabStats(log: { date: string }[], today: string) {
+  const counts = new Map<string, number>();
+  for (const { date } of log) counts.set(date, (counts.get(date) ?? 0) + 1);
 
   return {
-    currentStreak,
-    totalDays: dailyCounts.length,
-    totalExercises: dailyCounts.reduce((s, d) => s + d.count, 0),
-    dailyCounts: dailyCounts.map((d) => ({ date: d.date, count: d.count })),
+    currentStreak: dayStreak(new Set(counts.keys()), today),
+    totalDays: counts.size,
+    totalExercises: log.length,
+    dailyCounts: [...counts].map(([date, count]) => ({ date, count })),
   };
 }
 
@@ -926,65 +904,52 @@ export async function setInjuryEnd(db: Database, date: string) {
 
 // ── Hydration queries ──
 
-export async function getHydrationToday(db: Database, date: string, tzOffset = 0) {
-  const modifier = `${tzOffset} minutes`;
-  return db
-    .select({
-      id: hydrationLog.id,
-      timestamp: hydrationLog.timestamp,
-      amountMl: hydrationLog.amountMl,
-      note: hydrationLog.note,
-    })
-    .from(hydrationLog)
-    .where(sql`substr(datetime(${hydrationLog.timestamp}, ${modifier}), 1, 10) = ${date}`)
-    .orderBy(desc(hydrationLog.timestamp));
-}
+/** Entries of the local days from `startDate` to `endDate`, newest first, each with its local day. */
+export async function getHydrationLog(db: Database, startDate: string, endDate: string, tzOffset: number) {
+  // The index sorts timestamps as text, and their text may carry any UTC offset. That puts an entry's written date up
+  // to 27 hours from its local day, so read two days more on both sides and let SQLite's local day decide.
+  const from = new Date(startDate);
+  from.setUTCDate(from.getUTCDate() - 2);
+  const to = new Date(endDate);
+  to.setUTCDate(to.getUTCDate() + 3);
 
-export async function getHydrationDailyTotals(db: Database, startDate: string, endDate: string, tzOffset = 0) {
-  const modifier = `${tzOffset} minutes`;
-  return db
+  const rows = await db
     .select({
-      date: sql<string>`substr(datetime(${hydrationLog.timestamp}, ${modifier}), 1, 10)`.as('date'),
-      totalMl: sql<number>`coalesce(sum(${hydrationLog.amountMl}), 0)`.as('total_ml'),
-      entryCount: count(),
+      day: sql<string | null>`substr(datetime(${hydrationLog.timestamp}, ${`${tzOffset} minutes`}), 1, 10)`,
+      entry: {
+        id: hydrationLog.id,
+        timestamp: hydrationLog.timestamp,
+        amountMl: hydrationLog.amountMl,
+        note: hydrationLog.note,
+      },
     })
     .from(hydrationLog)
     .where(and(
-      gte(sql`substr(datetime(${hydrationLog.timestamp}, ${modifier}), 1, 10)`, startDate),
-      lte(sql`substr(datetime(${hydrationLog.timestamp}, ${modifier}), 1, 10)`, endDate),
+      gte(hydrationLog.timestamp, from.toISOString().slice(0, 10)),
+      lt(hydrationLog.timestamp, to.toISOString().slice(0, 10)),
     ))
-    .groupBy(sql`substr(datetime(${hydrationLog.timestamp}, ${modifier}), 1, 10)`)
-    .orderBy(sql`substr(datetime(${hydrationLog.timestamp}, ${modifier}), 1, 10)`);
+    .orderBy(desc(hydrationLog.timestamp));
+
+  return rows.flatMap(({ day, entry }) => (day && day >= startDate && day <= endDate ? [{ day, entry }] : []));
 }
 
-export async function getHydrationStats(db: Database, startDate: string, endDate: string, goalMl: number, tzOffset = 0) {
-  const dailyTotals = await getHydrationDailyTotals(db, startDate, endDate, tzOffset);
-
-  if (dailyTotals.length === 0) {
-    return { currentStreak: 0, avgDailyMl: 0, totalDays: 0, dailyTotals: [] };
+export function getHydrationStats(log: { day: string; entry: { amountMl: number } }[], today: string, goalMl: number) {
+  const days = new Map<string, { date: string; totalMl: number; entryCount: number }>();
+  for (const { day, entry } of log) {
+    const total = days.get(day) ?? { date: day, totalMl: 0, entryCount: 0 };
+    total.totalMl += entry.amountMl;
+    total.entryCount++;
+    days.set(day, total);
   }
+  const dailyTotals = [...days.values()].sort((a, b) => (a.date < b.date ? -1 : 1));
+  const totalMl = dailyTotals.reduce((s, d) => s + d.totalMl, 0);
 
-  const avgDailyMl = Math.round(
-    dailyTotals.reduce((s, d) => s + d.totalMl, 0) / dailyTotals.length,
-  );
-
-  // Streak: consecutive days meeting goal ending at today or yesterday
-  const dateSet = new Set(dailyTotals.filter((d) => d.totalMl >= goalMl).map((d) => d.date));
-  let currentStreak = 0;
-  for (let i = 0; i <= 365; i++) {
-    const d = new Date(endDate + 'T00:00:00');
-    d.setDate(d.getDate() - i);
-    const key = d.toISOString().slice(0, 10);
-    if (dateSet.has(key)) {
-      currentStreak++;
-    } else if (i === 0) {
-      continue; // today hasn't been completed yet — check from yesterday
-    } else {
-      break;
-    }
-  }
-
-  return { currentStreak, avgDailyMl, totalDays: dailyTotals.length, dailyTotals };
+  return {
+    currentStreak: dayStreak(new Set(dailyTotals.filter((d) => d.totalMl >= goalMl).map((d) => d.date)), today),
+    avgDailyMl: dailyTotals.length ? Math.round(totalMl / dailyTotals.length) : 0,
+    totalDays: dailyTotals.length,
+    dailyTotals,
+  };
 }
 
 export async function insertHydrationEntry(db: Database, timestamp: string, amountMl: number, note?: string | null) {
