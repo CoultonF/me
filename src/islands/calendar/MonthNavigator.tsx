@@ -1,5 +1,8 @@
+import { currentMonthStr } from '../shared/dates';
+
 interface Props {
-  month: string;
+  /** Null until the visitor's month is known */
+  month: string | null;
   onMonthChange: (month: string) => void;
 }
 
@@ -17,18 +20,13 @@ function formatMonthLabel(month: string): string {
   });
 }
 
-function getCurrentMonth(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-}
-
 export default function MonthNavigator({ month, onMonthChange }: Props) {
-  const isCurrentMonth = month === getCurrentMonth();
+  const isCurrentMonth = month === null || month === currentMonthStr();
 
   return (
     <div className="flex items-center gap-3">
       <button
-        onClick={() => onMonthChange(shiftMonth(month, -1))}
+        onClick={() => month && onMonthChange(shiftMonth(month, -1))}
         className="p-1.5 rounded-md border border-stroke hover:bg-stroke-soft transition-colors text-subtle"
         aria-label="Previous month"
       >
@@ -38,11 +36,11 @@ export default function MonthNavigator({ month, onMonthChange }: Props) {
       </button>
 
       <span className="text-sm font-medium text-heading min-w-[140px] text-center">
-        {formatMonthLabel(month)}
+        {month ? formatMonthLabel(month) : '\u00a0'}
       </span>
 
       <button
-        onClick={() => onMonthChange(shiftMonth(month, 1))}
+        onClick={() => month && onMonthChange(shiftMonth(month, 1))}
         disabled={isCurrentMonth}
         className="p-1.5 rounded-md border border-stroke hover:bg-stroke-soft transition-colors text-subtle disabled:opacity-30 disabled:cursor-not-allowed"
         aria-label="Next month"

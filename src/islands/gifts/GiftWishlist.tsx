@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useReducer, useState, type ReactNode } from 'react';
 import { useAuth } from '../shared/useAuth';
+import { useHydrated } from '../shared/useHydrated';
 import type { Gift, GiftsAPIResponse } from '../../lib/types/gifts';
 
 interface WishlistResult {
@@ -205,10 +206,11 @@ const ADMIN_COLUMNS: Column[] = [
 
 export default function GiftWishlist() {
   const isAdmin = useAuth();
-  const code = useMemo(() => {
-    if (typeof window === 'undefined') return null;
-    return new URLSearchParams(window.location.search).get('code');
-  }, []);
+  const hydrated = useHydrated();
+  const code = useMemo(
+    () => (hydrated ? new URLSearchParams(window.location.search).get('code') : null),
+    [hydrated],
+  );
 
   // Admin status starts false and may become true, which changes the URL and loads the full list.
   const params = new URLSearchParams(code && !isAdmin ? { code } : {});
