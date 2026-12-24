@@ -30,21 +30,50 @@ fs.writeFileSync(shimPath, 'export { default } from "./entry.mjs";\n');
 const distDir = path.join(__dirname, '..', 'dist');
 const clientDir = path.join(distDir, 'client');
 if (fs.existsSync(clientDir)) {
-  const copyRecursive = (src, dest) => {
-    const stat = fs.statSync(src);
-    if (stat.isDirectory()) {
-      fs.mkdirSync(dest, { recursive: true });
-      for (const child of fs.readdirSync(src)) {
-        copyRecursive(path.join(src, child), path.join(dest, child));
-      }
-    } else {
-      fs.copyFileSync(src, dest);
-    }
-  };
-  for (const entry of fs.readdirSync(clientDir)) {
-    copyRecursive(path.join(clientDir, entry), path.join(distDir, entry));
-  }
-  console.log('Copied dist/client/* to dist/ root for Pages static serving');
+  fs.cpSync(clientDir, distDir, { recursive: true });
+  fs.rmSync(clientDir, { recursive: true });
+  console.log('Moved dist/client/* to dist/ root for Pages static serving');
 }
+
+// Only these paths run the Function; everything else is a static file or the static 404.
+// Cloudflare doesn't document whether /private/* also matches /private, so list both.
+const include = ['/api/*', '/private', '/private/*'];
+const runsFunction = route =>
+  include.some(rule => (rule.endsWith('/*') ? route.startsWith(rule.slice(0, -1)) : route === rule));
+
+const routesPath = path.join(distDir, '_routes.json');
+const errors = [];
+
+// The adapter lists every server-rendered route it built. One outside `include` would be a 404 once deployed.
+// (/_server-islands/* is always listed; this site has none. Without a static 404 page the adapter lists only /*.)
+for (const route of JSON.parse(fs.readFileSync(routesPath, 'utf8')).include) {
+  if (route !== '/_server-islands/*' && !runsFunction(route)) {
+    errors.push(
+      `${route} is server-rendered but not routed to the Function (missing prerender = true, or no static 404 page?)`,
+    );
+  }
+}
+
+const pagesDir = path.join(__dirname, '..', 'src', 'pages');
+for (const file of fs.readdirSync(pagesDir, { recursive: true, withFileTypes: true })) {
+  if (!file.isFile()) continue;
+  const relative = path.relative(pagesDir, path.join(file.parentPath, file.name));
+  const route = '/' + relative.replace(/\.[^./]+$/, '').replace(/\/index$/, '');
+  if (/^\/(private|api)(\/|$)/.test(route) && !runsFunction(route)) {
+    errors.push(`${route} is not routed to the Function`);
+  }
+}
+
+// A static file here would be served without the login check. private/index.astro would become private.html.
+for (const file of fs.readdirSync(distDir, { recursive: true })) {
+  if (/^(private|api)([./]|$)/i.test(file)) errors.push(`dist/${file} must not be a static file`);
+}
+
+if (errors.length > 0) {
+  console.error(`Build rejected:\n  ${errors.join('\n  ')}`);
+  process.exit(1);
+}
+
+fs.writeFileSync(routesPath, JSON.stringify({ version: 1, include, exclude: [] }, null, 2));
 
 console.log('Patched dist/_worker.js for Pages deploy');
