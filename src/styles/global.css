@@ -1,13 +1,13 @@
 @import 'tailwindcss';
 
-/* Google Fonts' Inter v4.001 latin file, cut to wght 400-700 and its listed characters minus combining marks.
-   Layout features kept: calt, ccmp, locl, kern, tnum. Anything else falls back to the system font. */
+/* Google Fonts' Inter v4.001 latin file, cut to wght 400-900 and its listed characters minus combining marks.
+   Layout features kept: calt, locl, kern, tnum. Anything else falls back to the system font. */
 @font-face {
   font-family: 'Inter';
   font-style: normal;
-  font-weight: 400 700;
+  font-weight: 400 900;
   font-display: swap;
-  src: url('../assets/fonts/inter-latin-400-700.woff2') format('woff2');
+  src: url('../assets/fonts/inter-latin-400-900.woff2') format('woff2');
 }
 
 @theme {
