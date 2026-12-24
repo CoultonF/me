@@ -1,24 +1,160 @@
-import { useState, useMemo } from 'react';
-import {
-  useReactTable,
-  getCoreRowModel,
-  getSortedRowModel,
-  getFilteredRowModel,
-  flexRender,
-  createColumnHelper,
-  type SortingState,
-} from '@tanstack/react-table';
-import {
-  QueryClient,
-  QueryClientProvider,
-  useQuery,
-} from '@tanstack/react-query';
+import { useLayoutEffect, useMemo, useReducer, useState, type ReactNode } from 'react';
 import { useAuth } from '../shared/useAuth';
 import type { Gift, GiftsAPIResponse } from '../../lib/types/gifts';
 
-const queryClient = new QueryClient();
+interface WishlistResult {
+  data?: GiftsAPIResponse;
+  error?: unknown;
+  isLoading?: boolean;
+}
 
-const columnHelper = createColumnHelper<Gift>();
+interface Column {
+  id: 'name' | 'price' | 'store' | 'rating' | 'category' | 'notes' | 'purchased';
+  header: string;
+  cell: (gift: Gift) => ReactNode;
+  sortable?: boolean;
+}
+
+type Sorting = { id: Column['id']; desc: boolean }[];
+
+const CACHE_MS = 5 * 60 * 1000;
+
+// Module level so that coming back through client-side navigation shows the last list while it reloads.
+const results = new Map<string, WishlistResult>();
+const requests = new Map<string, Promise<void>>();
+let online = true;
+
+async function requestWishlist(url: string) {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: 'Request failed' }));
+      throw new Error((err as { error?: string }).error ?? `HTTP ${res.status}`);
+    }
+    results.set(url, { data: (await res.json()) as GiftsAPIResponse });
+  } catch (error) {
+    results.set(url, { ...results.get(url), error, isLoading: false });
+  }
+  requests.delete(url);
+}
+
+/** Loads the wishlist, then again whenever the tab becomes visible or the connection returns. */
+function useWishlist(url: string, enabled: boolean): WishlistResult {
+  const [, rerender] = useReducer((n: number) => n + 1, 0);
+
+  // A layout effect so that an error kept from an earlier visit is replaced by the loading state before paint.
+  useLayoutEffect(() => {
+    if (!enabled) return;
+
+    const load = () => {
+      let request = requests.get(url);
+      if (!request) {
+        if (!results.get(url)?.data) results.set(url, { isLoading: online });
+        rerender();
+        if (!online) return;
+        request = requestWishlist(url);
+        requests.set(url, request);
+      }
+      void request.then(rerender);
+    };
+    const onVisible = () => {
+      if (document.visibilityState !== 'hidden') load();
+    };
+    const onOnline = () => {
+      online = true;
+      load();
+    };
+    const onOffline = () => {
+      online = false;
+    };
+
+    load();
+    window.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+      const last = results.get(url);
+      setTimeout(() => {
+        if (results.get(url) === last) results.delete(url);
+      }, CACHE_MS);
+    };
+  }, [url, enabled]);
+
+  return results.get(url) ?? { isLoading: enabled };
+}
+
+function compareNatural(a: string, b: string): number {
+  const as = a.split(/([0-9]+)/).filter(Boolean);
+  const bs = b.split(/([0-9]+)/).filter(Boolean);
+  for (let i = 0; i < Math.min(as.length, bs.length); i++) {
+    const x = as[i]!;
+    const y = bs[i]!;
+    const xn = parseInt(x, 10);
+    const yn = parseInt(y, 10);
+    if (isNaN(xn) && isNaN(yn)) {
+      if (x !== y) return x > y ? 1 : -1;
+    } else if (isNaN(xn) || isNaN(yn)) {
+      return isNaN(xn) ? -1 : 1;
+    } else if (xn !== yn) {
+      return xn > yn ? 1 : -1;
+    }
+  }
+  return as.length - bs.length;
+}
+
+// A missing value compares as "less" from both sides, so where it lands depends on the order the gifts arrive in.
+function compareRaw(a: Gift[Column['id']], b: Gift[Column['id']]): number {
+  return a === b ? 0 : a! > b! ? 1 : -1;
+}
+
+/**
+ * Same order as the TanStack Table version this replaced. Its automatic choice looks only at the rows after the
+ * tenth: any text there makes the column case-insensitive, and any digit in that text makes it number-aware.
+ */
+function comparatorFor(id: Column['id'], gifts: Gift[]): (a: Gift, b: Gift) => number {
+  const texts = gifts
+    .slice(10)
+    .map((g) => g[id])
+    .filter((value) => typeof value === 'string');
+  if (texts.length === 0) return (a, b) => compareRaw(a[id], b[id]);
+  const compare = texts.some((t) => /[0-9]/.test(t)) ? compareNatural : compareRaw;
+  const lower = (gift: Gift) => String(gift[id] ?? '').toLowerCase();
+  return (a, b) => compare(lower(a), lower(b));
+}
+
+function sortGifts(gifts: Gift[], sorting: Sorting): Gift[] {
+  const comparators = sorting.map(({ id, desc }) => ({ compare: comparatorFor(id, gifts), sign: desc ? -1 : 1 }));
+  return [...gifts].sort((a, b) => {
+    for (const { compare, sign } of comparators) {
+      const order = compare(a, b);
+      if (order !== 0) return order * sign;
+    }
+    return gifts.indexOf(a) - gifts.indexOf(b);
+  });
+}
+
+/** Searches the columns that hold text or a number in the first gift. */
+function filterGifts(gifts: Gift[], search: string): Gift[] {
+  if (!search) return gifts;
+  const ids = COLUMNS.map((c) => c.id).filter((id) => ['string', 'number'].includes(typeof gifts[0]?.[id]));
+  const text = search.toLowerCase();
+  return gifts.filter((g) => ids.some((id) => String(g[id] ?? '').toLowerCase().includes(text)));
+}
+
+/** Each click: first direction, then the other, then unsorted. With Shift, the other sorted columns are kept. */
+function toggleSorting(sorting: Sorting, id: Column['id'], first: Gift | undefined, multi: boolean): Sorting {
+  const firstDesc = typeof first?.[id] !== 'string';
+  const current = sorting.find((s) => s.id === id);
+  const next = !current ? { id, desc: firstDesc } : current.desc === firstDesc ? { id, desc: !firstDesc } : null;
+
+  if (current && (multi || sorting.at(-1) === current)) {
+    return sorting.flatMap((s) => (s === current ? (next ?? []) : s));
+  }
+  return [...(multi ? sorting : []), next ?? { id, desc: false }];
+}
 
 function Stars({ rating }: { rating: number | null }) {
   if (rating == null) return <span className="text-dim">-</span>;
@@ -30,93 +166,64 @@ function Stars({ rating }: { rating: number | null }) {
   );
 }
 
-function WishlistTable() {
+const COLUMNS: Column[] = [
+  {
+    id: 'name',
+    header: 'Gift',
+    cell: (gift) =>
+      gift.url
+        ? <a href={gift.url} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">{gift.name}</a>
+        : <span>{gift.name}</span>,
+  },
+  { id: 'price', header: 'Price', cell: (gift) => (gift.price != null ? `$${gift.price.toFixed(2)}` : '-') },
+  { id: 'store', header: 'Store', cell: (gift) => gift.store ?? '-' },
+  { id: 'rating', header: 'Rating', cell: (gift) => <Stars rating={gift.rating} /> },
+  {
+    id: 'category',
+    header: 'Category',
+    cell: (gift) => (
+      <span className="text-xs px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-500">
+        {gift.category}
+      </span>
+    ),
+  },
+  { id: 'notes', header: 'Notes', cell: (gift) => gift.notes ?? '-', sortable: false },
+];
+
+const ADMIN_COLUMNS: Column[] = [
+  ...COLUMNS,
+  {
+    id: 'purchased',
+    header: 'Status',
+    cell: (gift) => (
+      gift.purchased
+        ? <span className="text-xs px-1.5 py-0.5 rounded bg-green-500/10 text-green-500">purchased</span>
+        : <span className="text-xs text-dim">available</span>
+    ),
+  },
+];
+
+export default function GiftWishlist() {
   const isAdmin = useAuth();
   const code = useMemo(() => {
     if (typeof window === 'undefined') return null;
     return new URLSearchParams(window.location.search).get('code');
   }, []);
 
-  const { data, isLoading, error } = useQuery<GiftsAPIResponse>({
-    queryKey: ['wishlist', code, isAdmin],
-    queryFn: async () => {
-      const params = new URLSearchParams();
-      if (code && !isAdmin) params.set('code', code);
-      const res = await fetch(`/api/wishlist?${params}`);
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ error: 'Request failed' }));
-        throw new Error((err as { error?: string }).error ?? `HTTP ${res.status}`);
-      }
-      return res.json() as Promise<GiftsAPIResponse>;
-    },
-    // Re-fetch when admin status changes (starts false, may become true)
-    enabled: isAdmin || !!code,
-    retry: false,
-  });
+  // Admin status starts false and may become true, which changes the URL and loads the full list.
+  const params = new URLSearchParams(code && !isAdmin ? { code } : {});
+  const { data, isLoading, error } = useWishlist(`/api/wishlist?${params}`, isAdmin || !!code);
 
-  const [sorting, setSorting] = useState<SortingState>([{ id: 'rating', desc: true }]);
-  const [globalFilter, setGlobalFilter] = useState('');
+  const [sorting, setSorting] = useState<Sorting>([{ id: 'rating', desc: true }]);
+  const [search, setSearch] = useState('');
 
-  const columns = useMemo(() => [
-    columnHelper.accessor('name', {
-      header: 'Gift',
-      cell: (info) => {
-        const gift = info.row.original;
-        return gift.url
-          ? <a href={gift.url} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">{info.getValue()}</a>
-          : <span>{info.getValue()}</span>;
-      },
-    }),
-    columnHelper.accessor('price', {
-      header: 'Price',
-      cell: (info) => {
-        const v = info.getValue();
-        return v != null ? `$${v.toFixed(2)}` : '-';
-      },
-    }),
-    columnHelper.accessor('store', {
-      header: 'Store',
-      cell: (info) => info.getValue() ?? '-',
-    }),
-    columnHelper.accessor('rating', {
-      header: 'Rating',
-      cell: (info) => <Stars rating={info.getValue()} />,
-    }),
-    columnHelper.accessor('category', {
-      header: 'Category',
-      cell: (info) => (
-        <span className="text-xs px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-500">
-          {info.getValue()}
-        </span>
-      ),
-    }),
-    columnHelper.accessor('notes', {
-      header: 'Notes',
-      cell: (info) => info.getValue() ?? '-',
-      enableSorting: false,
-    }),
-    ...(data?.isAdmin ? [
-      columnHelper.accessor('purchased', {
-        header: 'Status',
-        cell: (info: { getValue: () => boolean }) => (
-          info.getValue()
-            ? <span className="text-xs px-1.5 py-0.5 rounded bg-green-500/10 text-green-500">purchased</span>
-            : <span className="text-xs text-dim">available</span>
-        ),
-      }),
-    ] : []),
-  ], [data?.isAdmin]);
-
-  const table = useReactTable({
-    data: data?.gifts ?? [],
-    columns,
-    state: { sorting, globalFilter },
-    onSortingChange: setSorting,
-    onGlobalFilterChange: setGlobalFilter,
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
-  });
+  const columns = data?.isAdmin ? ADMIN_COLUMNS : COLUMNS;
+  const filtered = useMemo(() => filterGifts(data?.gifts ?? [], search), [data, search]);
+  const rows = useMemo(() => {
+    // The status column goes away if a reload no longer returns the admin list, and its sort with it.
+    const visible = sorting.filter((s) => columns.some((c) => c.id === s.id));
+    return sortGifts(filtered, visible);
+  }, [filtered, sorting, columns]);
 
   // Not admin and no code
   if (!isAdmin && !code) {
@@ -155,8 +262,8 @@ function WishlistTable() {
         <input
           type="text"
           placeholder="Search gifts..."
-          value={globalFilter}
-          onChange={(e) => setGlobalFilter(e.target.value)}
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
           className="bg-page border border-stroke rounded-md px-3 py-1.5 text-sm text-body focus:outline-none focus:border-accent w-48 md:w-64"
         />
       </div>
@@ -173,32 +280,30 @@ function WishlistTable() {
       <div className="overflow-x-auto rounded-lg border border-stroke">
         <table className="w-full text-sm">
           <thead>
-            {table.getHeaderGroups().map((hg) => (
-              <tr key={hg.id} className="border-b border-stroke bg-tile">
-                {hg.headers.map((header) => (
+            <tr className="border-b border-stroke bg-tile">
+              {columns.map(({ id, header, sortable = true }) => {
+                const sorted = sorting.find((s) => s.id === id);
+                return (
                   <th
-                    key={header.id}
+                    key={id}
                     className="px-4 py-2.5 text-left text-xs font-medium text-dim uppercase tracking-wide cursor-pointer select-none hover:text-body"
-                    onClick={header.column.getToggleSortingHandler()}
+                    onClick={(e) => sortable && setSorting(toggleSorting(sorting, id, filtered[0], e.shiftKey))}
                   >
                     <div className="flex items-center gap-1">
-                      {flexRender(header.column.columnDef.header, header.getContext())}
-                      {{
-                        asc: ' ↑',
-                        desc: ' ↓',
-                      }[header.column.getIsSorted() as string] ?? ''}
+                      {header}
+                      {sorted && (sorted.desc ? ' ↓' : ' ↑')}
                     </div>
                   </th>
-                ))}
-              </tr>
-            ))}
+                );
+              })}
+            </tr>
           </thead>
           <tbody>
-            {table.getRowModel().rows.map((row) => (
-              <tr key={row.id} className="border-b border-stroke last:border-0 hover:bg-tile/50">
-                {row.getVisibleCells().map((cell) => (
-                  <td key={cell.id} className="px-4 py-2.5 text-body">
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
+            {rows.map((gift) => (
+              <tr key={gift.id} className="border-b border-stroke last:border-0 hover:bg-tile/50">
+                {columns.map(({ id, cell }) => (
+                  <td key={id} className="px-4 py-2.5 text-body">
+                    {cell(gift)}
                   </td>
                 ))}
               </tr>
@@ -208,16 +313,8 @@ function WishlistTable() {
       </div>
 
       <div className="text-xs text-dim">
-        {table.getFilteredRowModel().rows.length} gift{table.getFilteredRowModel().rows.length !== 1 ? 's' : ''}
+        {rows.length} gift{rows.length !== 1 ? 's' : ''}
       </div>
     </div>
-  );
-}
-
-export default function GiftWishlist() {
-  return (
-    <QueryClientProvider client={queryClient}>
-      <WishlistTable />
-    </QueryClientProvider>
   );
 }
