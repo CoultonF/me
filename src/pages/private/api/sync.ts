@@ -1,9 +1,9 @@
 import type { APIRoute } from 'astro';
 import { getCloudflareEnv } from '@/lib/env';
 import { createDb } from '@/lib/db/client';
+import { errorMessage } from '@/lib/errors';
 import { getTidepoolSession } from '@/lib/tidepool/client';
 import {
-  errorMessage,
   syncTidepool,
   syncGlucoseReadings,
   syncInsulinDoses,

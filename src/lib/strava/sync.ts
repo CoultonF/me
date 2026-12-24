@@ -3,6 +3,7 @@ import { runningSessions } from '../db/schema';
 import { refreshAccessToken, fetchActivities } from './client';
 import { getRefreshToken } from './client';
 import type { StravaActivity } from './client';
+import { errorMessage } from '../errors';
 import type { Database } from '../db/client';
 
 interface StravaSyncResult {
@@ -59,7 +60,7 @@ export async function syncStravaHeartRate(
   try {
     accessToken = await refreshAccessToken(db, refreshToken, env.STRAVA_CLIENT_ID, env.STRAVA_CLIENT_SECRET);
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
+    const msg = errorMessage(e);
     console.error('[strava] Token refresh failed:', msg);
     return { matched: 0, unmatched: 0, error: msg };
   }
@@ -68,7 +69,7 @@ export async function syncStravaHeartRate(
   try {
     activities = await fetchActivities(accessToken, afterTimestamp);
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
+    const msg = errorMessage(e);
     console.error('[strava] Activity fetch failed:', msg);
     return { matched: 0, unmatched: 0, error: msg };
   }

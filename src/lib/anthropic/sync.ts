@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import { claudeCodeDaily, claudeCodeModels } from '../db/schema';
 import { fetchClaudeCodeDay } from './client';
 import type { ClaudeCodeRecord } from './client';
+import { errorMessage } from '../errors';
 import type { Database } from '../db/client';
 
 interface AnthropicSyncEnv {
@@ -152,7 +153,7 @@ export async function syncClaudeUsage(db: Database, env: AnthropicSyncEnv): Prom
     console.log(`[sync-claude] days=${daysProcessed} sessions=${totalSessions}`);
     return { days: daysProcessed, totalSessions };
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
+    const msg = errorMessage(e);
     console.error('[sync-claude]', msg);
     return { days: 0, totalSessions: 0, error: msg };
   }

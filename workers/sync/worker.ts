@@ -1,6 +1,7 @@
 import { drizzle } from 'drizzle-orm/d1';
 import * as schema from '../../src/lib/db/schema';
-import { errorMessage, syncTidepool } from '../../src/lib/tidepool/sync';
+import { errorMessage } from '../../src/lib/errors';
+import { syncTidepool } from '../../src/lib/tidepool/sync';
 import { syncStravaHeartRate } from '../../src/lib/strava/sync';
 import { syncGitHub } from '../../src/lib/github/sync';
 

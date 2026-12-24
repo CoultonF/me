@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { getCloudflareEnv } from '@/lib/env';
 import { createDb } from '@/lib/db/client';
+import { errorMessage } from '@/lib/errors';
 import { syncGitHub } from '@/lib/github/sync';
 import { syncClaudeUsage } from '@/lib/anthropic/sync';
 
@@ -25,7 +26,7 @@ export const POST: APIRoute = async () => {
       headers: { 'Content-Type': 'application/json' },
     });
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
+    const msg = errorMessage(e);
     console.error('[private/api/sync-code]', msg, e);
     return new Response(JSON.stringify({ error: msg }), {
       status: 500,

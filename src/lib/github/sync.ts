@@ -3,6 +3,7 @@ import type { BatchItem } from 'drizzle-orm/batch';
 import { githubContributions, githubRepos, githubEvents, githubLanguages } from '../db/schema';
 import { fetchContributions, fetchRepos, fetchRepoLanguages, fetchEvents } from './client';
 import type { GitHubEvent, GitHubRepo } from './client';
+import { errorMessage } from '../errors';
 import type { Database } from '../db/client';
 
 interface GitHubSyncEnv {
@@ -205,7 +206,7 @@ export async function syncGitHub(db: Database, env: GitHubSyncEnv): Promise<Sync
       try {
         languages = await fetchRepoLanguages(token, owner!, r.name);
       } catch (e) {
-        languageError ??= e instanceof Error ? e.message : String(e);
+        languageError ??= errorMessage(e);
         continue;
       }
       await runBatch(db, [...upsertLanguages(db, r.full_name, languages), ...upsertRepos(db, [r])]);
@@ -213,7 +214,7 @@ export async function syncGitHub(db: Database, env: GitHubSyncEnv): Promise<Sync
       langCount += Object.keys(languages).length;
     }
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
+    const msg = errorMessage(e);
     console.error('[sync-github]', msg);
     return { contributions: contribCount, repos: repoCount, events: eventCount, languages: langCount, error: msg };
   }

@@ -1,6 +1,7 @@
 import { and, gte, lte, sql } from 'drizzle-orm';
 import { glucoseReadings, insulinDoses, runningSessions, activitySummaries } from '../db/schema';
 import { refreshGlucoseDays, refreshInsulinDays } from '../db/rollups';
+import { errorMessage } from '../errors';
 import { getTidepoolSession, fetchCGMData, fetchInsulinData, fetchActivityData } from './client';
 import type { TidepoolPhysicalActivity, TidepoolSession } from './client';
 import type { Database } from '../db/client';
@@ -20,12 +21,6 @@ interface TidepoolSyncResults {
   glucose: SyncResult;
   insulin: SyncResult;
   activity: SyncResult;
-}
-
-/** Prefers the cause: Drizzle's own message includes the bound values (readings, tokens), which must not be logged. */
-export function errorMessage(e: unknown): string {
-  if (!(e instanceof Error)) return String(e);
-  return e.cause instanceof Error ? e.cause.message : e.message;
 }
 
 /** Runs the three Tidepool syncs over their default windows with a single login. Never rejects. */
@@ -52,21 +47,24 @@ interface StoreOptions<T> {
   label: string;
   rows: T[];
   batchSize: number;
-  /** Inserts one batch and returns the timestamps of the rows that were not already stored. */
-  insert: (batch: T[]) => Promise<Array<{ timestamp: string }>>;
+  /** Inserts one batch and returns the rows that were not already stored. */
+  insert: (batch: T[]) => Promise<unknown[]>;
   refreshDays: (days: string[]) => Promise<void>;
 }
 
-async function storeRows<T>({ label, rows, batchSize, insert, refreshDays }: StoreOptions<T>): Promise<SyncResult> {
+async function storeRows<T extends { timestamp: string }>({
+  label,
+  rows,
+  batchSize,
+  insert,
+  refreshDays,
+}: StoreOptions<T>): Promise<SyncResult> {
   const errors: string[] = [];
-  const days = new Set<string>();
   let inserted = 0;
 
   for (let i = 0; i < rows.length; i += batchSize) {
     try {
-      const stored = await insert(rows.slice(i, i + batchSize));
-      inserted += stored.length;
-      for (const { timestamp } of stored) days.add(timestamp.slice(0, 10));
+      inserted += (await insert(rows.slice(i, i + batchSize))).length;
     } catch (e) {
       const msg = `${label} batch failed at offset ${i}: ${errorMessage(e)}`;
       console.error(`[sync] ${msg}`);
@@ -74,14 +72,13 @@ async function storeRows<T>({ label, rows, batchSize, insert, refreshDays }: Sto
     }
   }
 
-  if (days.size > 0) {
-    try {
-      await refreshDays([...days]);
-    } catch (e) {
-      const msg = `${label} daily totals refresh failed: ${errorMessage(e)}`;
-      console.error(`[sync] ${msg}`);
-      errors.push(msg);
-    }
+  // Every fetched day, not only days that gained rows: if a run dies before this point, the next one catches up
+  try {
+    await refreshDays([...new Set(rows.map(row => row.timestamp.slice(0, 10)))]);
+  } catch (e) {
+    const msg = `${label} daily totals refresh failed: ${errorMessage(e)}`;
+    console.error(`[sync] ${msg}`);
+    errors.push(msg);
   }
 
   console.log(`[sync] ${label}: inserted ${inserted} of ${rows.length} fetched`);
