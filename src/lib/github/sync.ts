@@ -1,6 +1,10 @@
+import { and, eq, sql } from 'drizzle-orm';
 import { githubContributions, githubRepos, githubEvents, githubLanguages } from '../db/schema';
 import { fetchContributions, fetchRepos, fetchRepoLanguages, fetchEvents } from './client';
-import type { GitHubEvent } from './client';
+import type { GitHubEvent, GitHubRepo } from './client';
+import { errorMessage } from '../errors';
+import { chunk, runBatch } from '../db/batch';
+import { replaceIfChanged } from '../db/upsert';
 import type { Database } from '../db/client';
 
 interface GitHubSyncEnv {
@@ -59,6 +63,54 @@ function parseEventType(event: GitHubEvent): { type: string; message: string | n
   }
 }
 
+// D1 allows 100 bound parameters per statement
+const CONTRIBUTIONS_PER_STATEMENT = 50; // 2 per row
+const EVENTS_PER_STATEMENT = 20; // 5 per row
+const REPOS_PER_STATEMENT = 9; // 11 per row
+const LANGUAGES_PER_STATEMENT = 33; // 3 per row
+
+function upsertRepos(db: Database, repos: GitHubRepo[]) {
+  return chunk(repos, REPOS_PER_STATEMENT).map((rows) =>
+    db
+      .insert(githubRepos)
+      .values(
+        rows.map((r) => ({
+          name: r.name,
+          fullName: r.full_name,
+          description: r.description,
+          url: r.html_url,
+          language: r.language,
+          stars: r.stargazers_count,
+          forks: r.forks_count,
+          isArchived: r.archived,
+          isFork: r.fork,
+          updatedAt: r.updated_at,
+          pushedAt: r.pushed_at,
+        })),
+      )
+      .onConflictDoUpdate(replaceIfChanged(githubRepos, githubRepos.fullName)),
+  );
+}
+
+/** Makes the stored languages of a repo match the fetched ones, dropping those it no longer uses. */
+function replaceLanguages(db: Database, repoName: string, languages: Record<string, number>) {
+  const { repoName: storedRepo, language: storedLanguage } = githubLanguages;
+  return [
+    db.delete(githubLanguages).where(
+      and(
+        eq(storedRepo, repoName),
+        sql`${storedLanguage} not in (select value from json_each(${JSON.stringify(Object.keys(languages))}))`,
+      ),
+    ),
+    ...chunk(Object.entries(languages), LANGUAGES_PER_STATEMENT).map((rows) =>
+      db
+        .insert(githubLanguages)
+        .values(rows.map(([language, bytes]) => ({ repoName, language, bytes })))
+        .onConflictDoUpdate(replaceIfChanged(githubLanguages, storedRepo, storedLanguage)),
+    ),
+  ];
+}
+
 export async function syncGitHub(db: Database, env: GitHubSyncEnv): Promise<SyncResult> {
   const { GITHUB_TOKEN: token, GITHUB_USERNAME: username } = env;
 
@@ -71,98 +123,84 @@ export async function syncGitHub(db: Database, env: GitHubSyncEnv): Promise<Sync
   let eventCount = 0;
   let langCount = 0;
 
+  let languageError: string | undefined;
+
   try {
     // Sync contributions
     const contributions = await fetchContributions(token, username);
-    const CONTRIB_BATCH = 25; // 3 bindings per row
-    for (let i = 0; i < contributions.length; i += CONTRIB_BATCH) {
-      const batch = contributions.slice(i, i + CONTRIB_BATCH);
-      await db
-        .insert(githubContributions)
-        .values(batch.map((c) => ({ date: c.date, count: c.contributionCount })))
-        .onConflictDoUpdate({
-          target: githubContributions.date,
-          set: { count: githubContributions.count },
-        });
-      contribCount += batch.length;
-    }
+    const fromEvents = contributions.some((c) => c.fromEvents);
+    await runBatch(
+      db,
+      chunk(contributions, CONTRIBUTIONS_PER_STATEMENT).map((rows) => {
+        const insert = db
+          .insert(githubContributions)
+          .values(rows.map((c) => ({ date: c.date, count: c.contributionCount })));
+        // Counts derived from events are an estimate, so they never replace a stored count
+        return fromEvents
+          ? insert.onConflictDoNothing()
+          : insert.onConflictDoUpdate(replaceIfChanged(githubContributions, githubContributions.date));
+      }),
+    );
+    contribCount = contributions.length;
+
+    // Sync events before the per-repo requests, so a run that is cut short still stores them
+    const events = await fetchEvents(token, username);
+    const eventRows = events.map((e) => ({ ...parseEventType(e), repo: e.repo.name, timestamp: e.created_at }));
+    await runBatch(
+      db,
+      chunk(eventRows, EVENTS_PER_STATEMENT).map((rows) => db.insert(githubEvents).values(rows).onConflictDoNothing()),
+    );
+    eventCount = events.length;
 
     // Sync repos
     const repos = await fetchRepos(token, username);
-    for (const r of repos) {
-      await db
-        .insert(githubRepos)
-        .values({
-          name: r.name,
-          fullName: r.full_name,
-          description: r.description,
-          url: r.html_url,
-          language: r.language,
-          stars: r.stargazers_count,
-          forks: r.forks_count,
-          isArchived: r.archived,
-          isFork: r.fork,
-          updatedAt: r.updated_at,
-          pushedAt: r.pushed_at,
-        })
-        .onConflictDoUpdate({
-          target: githubRepos.fullName,
-          set: {
-            description: githubRepos.description,
-            url: githubRepos.url,
-            language: githubRepos.language,
-            stars: githubRepos.stars,
-            forks: githubRepos.forks,
-            isArchived: githubRepos.isArchived,
-            isFork: githubRepos.isFork,
-            updatedAt: githubRepos.updatedAt,
-            pushedAt: githubRepos.pushedAt,
-          },
-        });
-      repoCount++;
-    }
+    const [storedRepos, storedLanguages] = await db.batch([
+      db.select({ fullName: githubRepos.fullName, pushedAt: githubRepos.pushedAt }).from(githubRepos),
+      db.selectDistinct({ repoName: githubLanguages.repoName }).from(githubLanguages),
+    ]);
+    const storedPushDates = new Map(storedRepos.map((r) => [r.fullName, r.pushedAt]));
+    const reposWithLanguages = new Set(storedLanguages.map((l) => l.repoName));
 
-    // Sync languages per repo (non-fork, non-archived only)
-    const activeRepos = repos.filter((r) => !r.fork && !r.archived);
-    for (const r of activeRepos) {
+    // Languages cost one request per repo, so fetch them only after a push, or when they were never stored
+    // (non-fork, non-archived only)
+    const needsLanguages = (r: GitHubRepo) =>
+      !r.fork &&
+      !r.archived &&
+      (storedPushDates.get(r.full_name) !== r.pushed_at ||
+        (r.language !== null && !reposWithLanguages.has(r.full_name)));
+
+    const settledRepos = repos.filter((r) => !needsLanguages(r));
+    await runBatch(db, upsertRepos(db, settledRepos));
+    repoCount = settledRepos.length;
+
+    // The stored push date marks a repo's languages as done, so both are written together.
+    // A repo whose fetch fails keeps its old row and is retried on the next run.
+    for (const r of repos.filter(needsLanguages)) {
       const [owner] = r.full_name.split('/');
-      const languages = await fetchRepoLanguages(token, owner!, r.name);
-      for (const [lang, bytes] of Object.entries(languages)) {
-        await db
-          .insert(githubLanguages)
-          .values({ repoName: r.full_name, language: lang, bytes })
-          .onConflictDoUpdate({
-            target: [githubLanguages.repoName, githubLanguages.language],
-            set: { bytes: githubLanguages.bytes },
-          });
-        langCount++;
+      let languages: Record<string, number>;
+      try {
+        languages = await fetchRepoLanguages(token, owner!, r.name);
+      } catch (e) {
+        languageError ??= errorMessage(e);
+        continue;
       }
-    }
-
-    // Sync events
-    const events = await fetchEvents(token, username);
-    const EVENTS_BATCH = 12; // 5 bindings per row
-    for (let i = 0; i < events.length; i += EVENTS_BATCH) {
-      const batch = events.slice(i, i + EVENTS_BATCH);
-      const rows = batch.map((e) => {
-        const parsed = parseEventType(e);
-        return {
-          type: parsed.type,
-          repo: e.repo.name,
-          message: parsed.message,
-          ref: parsed.ref,
-          timestamp: e.created_at,
-        };
-      });
-      await db.insert(githubEvents).values(rows).onConflictDoNothing();
-      eventCount += rows.length;
+      await runBatch(db, [...replaceLanguages(db, r.full_name, languages), ...upsertRepos(db, [r])]);
+      repoCount++;
+      langCount += Object.keys(languages).length;
     }
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
+    const msg = errorMessage(e);
     console.error('[sync-github]', msg);
     return { contributions: contribCount, repos: repoCount, events: eventCount, languages: langCount, error: msg };
   }
 
+  if (languageError) console.error('[sync-github]', languageError);
   console.log(`[sync-github] contributions=${contribCount} repos=${repoCount} events=${eventCount} languages=${langCount}`);
-  return { contributions: contribCount, repos: repoCount, events: eventCount, languages: langCount };
+  return {
+    contributions: contribCount,
+    repos: repoCount,
+    events: eventCount,
+    languages: langCount,
+    ...(languageError && { error: languageError }),
+  };
 }

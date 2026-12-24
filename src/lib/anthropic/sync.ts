@@ -1,6 +1,8 @@
 import { claudeCodeDaily, claudeCodeModels } from '../db/schema';
+import { replaceIfChanged } from '../db/upsert';
 import { fetchClaudeCodeDay } from './client';
 import type { ClaudeCodeRecord } from './client';
+import { errorMessage } from '../errors';
 import type { Database } from '../db/client';
 
 interface AnthropicSyncEnv {
@@ -82,33 +84,13 @@ export async function syncClaudeUsage(db: Database, env: AnthropicSyncEnv): Prom
       const { daily, models } = aggregateDay(records);
       totalSessions += daily.sessions;
 
-      // Upsert daily aggregate
-      await db
+      const upsertDaily = db
         .insert(claudeCodeDaily)
         .values({ date, ...daily })
-        .onConflictDoUpdate({
-          target: claudeCodeDaily.date,
-          set: {
-            sessions: claudeCodeDaily.sessions,
-            linesAdded: claudeCodeDaily.linesAdded,
-            linesRemoved: claudeCodeDaily.linesRemoved,
-            commits: claudeCodeDaily.commits,
-            pullRequests: claudeCodeDaily.pullRequests,
-            editAccepted: claudeCodeDaily.editAccepted,
-            editRejected: claudeCodeDaily.editRejected,
-            writeAccepted: claudeCodeDaily.writeAccepted,
-            writeRejected: claudeCodeDaily.writeRejected,
-            inputTokens: claudeCodeDaily.inputTokens,
-            outputTokens: claudeCodeDaily.outputTokens,
-            cacheReadTokens: claudeCodeDaily.cacheReadTokens,
-            cacheCreationTokens: claudeCodeDaily.cacheCreationTokens,
-            costCents: claudeCodeDaily.costCents,
-          },
-        });
+        .onConflictDoUpdate(replaceIfChanged(claudeCodeDaily, claudeCodeDaily.date));
 
-      // Upsert per-model breakdowns
-      for (const [model, m] of models) {
-        await db
+      const upsertModels = Array.from(models, ([model, m]) =>
+        db
           .insert(claudeCodeModels)
           .values({
             date,
@@ -119,17 +101,10 @@ export async function syncClaudeUsage(db: Database, env: AnthropicSyncEnv): Prom
             cacheCreationTokens: m.cacheCreation,
             costCents: m.cost,
           })
-          .onConflictDoUpdate({
-            target: [claudeCodeModels.date, claudeCodeModels.model],
-            set: {
-              inputTokens: claudeCodeModels.inputTokens,
-              outputTokens: claudeCodeModels.outputTokens,
-              cacheReadTokens: claudeCodeModels.cacheReadTokens,
-              cacheCreationTokens: claudeCodeModels.cacheCreationTokens,
-              costCents: claudeCodeModels.costCents,
-            },
-          });
-      }
+          .onConflictDoUpdate(replaceIfChanged(claudeCodeModels, claudeCodeModels.date, claudeCodeModels.model)),
+      );
+
+      await db.batch([upsertDaily, ...upsertModels]);
 
       daysProcessed++;
     }
@@ -137,7 +112,7 @@ export async function syncClaudeUsage(db: Database, env: AnthropicSyncEnv): Prom
     console.log(`[sync-claude] days=${daysProcessed} sessions=${totalSessions}`);
     return { days: daysProcessed, totalSessions };
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
+    const msg = errorMessage(e);
     console.error('[sync-claude]', msg);
     return { days: 0, totalSessions: 0, error: msg };
   }

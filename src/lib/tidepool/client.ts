@@ -1,6 +1,6 @@
 const TIDEPOOL_API = 'https://api.tidepool.org';
 
-interface TidepoolSession {
+export interface TidepoolSession {
   token: string;
   userId: string;
 }

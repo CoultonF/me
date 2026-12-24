@@ -7,6 +7,8 @@ const HEADERS = (token: string) => ({
 interface ContributionDay {
   date: string;
   contributionCount: number;
+  /** Set when the count is an estimate from recent events, used when GraphQL is unavailable. */
+  fromEvents?: true;
 }
 
 interface GraphQLResponse {
@@ -104,7 +106,7 @@ export async function fetchContributions(token: string, username: string): Promi
     byDate.set(date, (byDate.get(date) ?? 0) + 1);
   }
   return Array.from(byDate.entries())
-    .map(([date, count]) => ({ date, contributionCount: count }))
+    .map(([date, count]) => ({ date, contributionCount: count, fromEvents: true as const }))
     .sort((a, b) => a.date.localeCompare(b.date));
 }
 
@@ -135,7 +137,7 @@ export async function fetchRepoLanguages(
   const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/languages`, {
     headers: HEADERS(token),
   });
-  if (!res.ok) return {};
+  if (!res.ok) throw new Error(`GitHub languages for ${owner}/${repo}: ${res.status}`);
   return res.json() as Promise<Record<string, number>>;
 }
 

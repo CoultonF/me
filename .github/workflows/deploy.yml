@@ -35,5 +35,6 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: deploy
+          # The site build leaves a wrangler redirect in .wrangler/deploy, so name the Worker's own config
+          command: deploy --config wrangler.jsonc
           workingDirectory: workers/sync

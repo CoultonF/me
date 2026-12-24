@@ -143,6 +143,16 @@ function executeSQLFile(statements) {
   }
 }
 
+// ── Daily totals ────────────────────────────────────────────────────
+// The backfill statements from the migration, limited to the days that were just filled
+const [refreshGlucose, refreshInsulin] = readFileSync(resolve(ROOT, 'migrations/0009_daily_rollups.sql'), 'utf-8')
+  .split(';')
+  .filter(statement => statement.includes('INSERT INTO'))
+  .map(statement => (start, end) => {
+    const days = `timestamp >= '${start.slice(0, 10)}' AND timestamp < date('${end.slice(0, 10)}', '+1 day')`;
+    return `${statement.replace('WHERE true', `WHERE ${days}`)};`;
+  });
+
 // ── Backfill glucose ────────────────────────────────────────────────
 async function backfillGlucose(session, chunks) {
   let total = 0;
@@ -168,7 +178,7 @@ async function backfillGlucose(session, chunks) {
       stmts.push(`INSERT OR IGNORE INTO glucose_readings(timestamp,value,trend,source) VALUES ${values};`);
     }
 
-    executeSQLFile(stmts);
+    executeSQLFile([...stmts, refreshGlucose(start, end)]);
     total += data.length;
     console.log(`  Inserted ${data.length} readings (${stmts.length} batches in 1 call)`);
     await sleep(500);
@@ -209,7 +219,7 @@ async function backfillInsulin(session, chunks) {
       stmts.push(`INSERT OR IGNORE INTO insulin_doses(timestamp,units,type,sub_type,duration,source) VALUES ${values};`);
     }
 
-    executeSQLFile(stmts);
+    executeSQLFile([...stmts, refreshInsulin(start, end)]);
     total += rows.length;
     console.log(`  Inserted ${rows.length} doses (${stmts.length} batches in 1 call)`);
     await sleep(500);
@@ -248,24 +258,16 @@ async function backfillActivity(session, chunks) {
       stmts.push(`INSERT OR IGNORE INTO running_sessions(start_time,end_time,distance_km,duration_seconds,avg_pace_sec_per_km,activity_name,active_calories,source) VALUES (${esc(r.startTime)},${esc(r.endTime)},${esc(r.distanceKm)},${esc(r.durationSeconds)},${esc(r.avgPaceSecPerKm)},${esc(r.activityName)},${esc(r.activeCalories)},'tidepool');`);
     }
 
-    // activity_summaries
-    const byDate = new Map();
-    for (const w of workoutRows) {
-      const date = w.startTime.slice(0, 10);
-      const ex = byDate.get(date) ?? { calories: 0, minutes: 0 };
-      ex.calories += w.activeCalories ?? 0;
-      ex.minutes += w.durationSeconds ? w.durationSeconds / 60 : 0;
-      byDate.set(date, ex);
-    }
-    for (const [date, agg] of byDate) {
-      const cal = Math.round(agg.calories), mins = Math.round(agg.minutes);
-      stmts.push(`INSERT INTO activity_summaries(date,active_calories,exercise_minutes) VALUES(${esc(date)},${cal},${mins}) ON CONFLICT(date) DO UPDATE SET active_calories=coalesce(active_calories,0)+${cal},exercise_minutes=coalesce(exercise_minutes,0)+${mins};`);
+    // activity_summaries, recomputed from the stored workouts so a repeated backfill does not count them twice
+    const days = [...new Set(workoutRows.map(r => r.startTime.slice(0, 10)))];
+    for (const day of days) {
+      stmts.push(`INSERT INTO activity_summaries(date,active_calories,exercise_minutes) SELECT ${esc(day)},coalesce(sum(active_calories),0),round(coalesce(sum(duration_seconds),0)/60.0) FROM running_sessions WHERE start_time >= ${esc(day)} AND start_time < date(${esc(day)},'+1 day') ON CONFLICT(date) DO UPDATE SET active_calories=excluded.active_calories,exercise_minutes=excluded.exercise_minutes;`);
     }
 
     executeSQLFile(stmts);
     totalWorkouts += workoutRows.length;
-    totalSummaries += byDate.size;
-    console.log(`  Inserted ${workoutRows.length} workouts, ${byDate.size} summaries`);
+    totalSummaries += days.length;
+    console.log(`  Inserted ${workoutRows.length} workouts, ${days.length} summaries`);
     await sleep(500);
   }
   return { totalWorkouts, totalSummaries };

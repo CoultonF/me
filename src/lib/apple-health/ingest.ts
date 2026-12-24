@@ -1,4 +1,5 @@
-import { sql } from 'drizzle-orm';
+import { eq, getTableColumns, getTableName, sql, type SQL } from 'drizzle-orm';
+import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
 import type { WifeDatabase } from '../db/wife-client';
 import {
   dailyActivity,
@@ -22,9 +23,30 @@ import type {
 
 const D1_BATCH_LIMIT = 500;
 
+/**
+ * Id of the row already stored under this natural key, or null for a new row. Upserts insert with it and conflict on
+ * `id`, because an insert without an id makes AUTOINCREMENT write `sqlite_sequence` even when no row changes.
+ */
+export function existingId(table: SQLiteTable & { id: SQLiteColumn }, ...key: [SQL, ...SQL[]]) {
+  return sql`(select ${table.id} from ${table} where ${sql.join(key, sql` and `)})`;
+}
+
+/**
+ * True when any column except `id` and `updated_at` differs from the incoming row. `IS NOT` treats nulls as equal.
+ * Plain text built once per table, because assembling it for every row is slow enough to matter for the CPU limit.
+ */
+export function dataDiffers(table: SQLiteTable) {
+  const dataColumns = Object.values(getTableColumns(table)).filter((c) => c.name !== 'id' && c.name !== 'updated_at');
+  return sql.raw(
+    dataColumns.map((c) => `"${getTableName(table)}"."${c.name}" is not excluded."${c.name}"`).join(' or '),
+  );
+}
+
 function buildDailyActivityQueries(db: WifeDatabase, rows: DailyActivityPayload[]) {
+  const changed = dataDiffers(dailyActivity);
   return rows.map((row) =>
     db.insert(dailyActivity).values({
+      id: existingId(dailyActivity, eq(dailyActivity.date, row.date)),
       date: row.date,
       steps: row.steps ?? null,
       activeCalories: row.activeCalories ?? null,
@@ -35,7 +57,7 @@ function buildDailyActivityQueries(db: WifeDatabase, rows: DailyActivityPayload[
       cycleDistanceKm: row.cycleDistanceKm ?? null,
       updatedAt: sql`datetime('now')`,
     }).onConflictDoUpdate({
-      target: dailyActivity.date,
+      target: dailyActivity.id,
       set: {
         steps: sql`excluded.steps`,
         activeCalories: sql`excluded.active_calories`,
@@ -46,13 +68,16 @@ function buildDailyActivityQueries(db: WifeDatabase, rows: DailyActivityPayload[
         cycleDistanceKm: sql`excluded.cycle_distance_km`,
         updatedAt: sql`datetime('now')`,
       },
+      setWhere: changed,
     })
   );
 }
 
 function buildWorkoutQueries(db: WifeDatabase, rows: WorkoutPayload[]) {
+  const changed = dataDiffers(workouts);
   return rows.map((row) =>
     db.insert(workouts).values({
+      id: existingId(workouts, eq(workouts.workoutType, row.workoutType), eq(workouts.startTime, row.startTime)),
       workoutType: row.workoutType,
       startTime: row.startTime,
       endTime: row.endTime ?? null,
@@ -63,7 +88,7 @@ function buildWorkoutQueries(db: WifeDatabase, rows: WorkoutPayload[]) {
       maxHeartRate: row.maxHeartRate ?? null,
       updatedAt: sql`datetime('now')`,
     }).onConflictDoUpdate({
-      target: [workouts.workoutType, workouts.startTime],
+      target: workouts.id,
       set: {
         endTime: sql`excluded.end_time`,
         durationSeconds: sql`excluded.duration_seconds`,
@@ -73,6 +98,7 @@ function buildWorkoutQueries(db: WifeDatabase, rows: WorkoutPayload[]) {
         maxHeartRate: sql`excluded.max_heart_rate`,
         updatedAt: sql`datetime('now')`,
       },
+      setWhere: changed,
     })
   );
 }
@@ -80,46 +106,54 @@ function buildWorkoutQueries(db: WifeDatabase, rows: WorkoutPayload[]) {
 const RESTING_HR_CAP = 60;
 
 function buildHeartRateDailyQueries(db: WifeDatabase, rows: HeartRateDailyPayload[]) {
+  const changed = dataDiffers(heartRateDaily);
   return rows.map((row) => {
     const restingHR = row.restingHR != null && row.restingHR > RESTING_HR_CAP ? null : (row.restingHR ?? null);
     return db.insert(heartRateDaily).values({
+      id: existingId(heartRateDaily, eq(heartRateDaily.date, row.date)),
       date: row.date,
       restingHR,
       walkingHRAvg: row.walkingHRAvg ?? null,
       hrv: row.hrv ?? null,
       updatedAt: sql`datetime('now')`,
     }).onConflictDoUpdate({
-      target: heartRateDaily.date,
+      target: heartRateDaily.id,
       set: {
         restingHR: sql`excluded.resting_hr`,
         walkingHRAvg: sql`excluded.walking_hr_avg`,
         hrv: sql`excluded.hrv`,
         updatedAt: sql`datetime('now')`,
       },
+      setWhere: changed,
     });
   });
 }
 
 function buildVitalQueries(db: WifeDatabase, rows: VitalPayload[]) {
+  const changed = dataDiffers(vitals);
   return rows.map((row) =>
     db.insert(vitals).values({
+      id: existingId(vitals, eq(vitals.type, row.type), eq(vitals.date, row.date)),
       type: row.type,
       date: row.date,
       value: row.value,
       updatedAt: sql`datetime('now')`,
     }).onConflictDoUpdate({
-      target: [vitals.type, vitals.date],
+      target: vitals.id,
       set: {
         value: sql`excluded.value`,
         updatedAt: sql`datetime('now')`,
       },
+      setWhere: changed,
     })
   );
 }
 
 function buildSleepSessionQueries(db: WifeDatabase, rows: SleepSessionPayload[]) {
+  const changed = dataDiffers(sleepSessions);
   return rows.map((row) =>
     db.insert(sleepSessions).values({
+      id: existingId(sleepSessions, eq(sleepSessions.date, row.date)),
       date: row.date,
       bedtime: row.bedtime ?? null,
       wakeTime: row.wakeTime ?? null,
@@ -130,7 +164,7 @@ function buildSleepSessionQueries(db: WifeDatabase, rows: SleepSessionPayload[])
       awakeMinutes: row.awakeMinutes ?? null,
       updatedAt: sql`datetime('now')`,
     }).onConflictDoUpdate({
-      target: sleepSessions.date,
+      target: sleepSessions.id,
       set: {
         bedtime: sql`excluded.bedtime`,
         wakeTime: sql`excluded.wake_time`,
@@ -141,23 +175,27 @@ function buildSleepSessionQueries(db: WifeDatabase, rows: SleepSessionPayload[])
         awakeMinutes: sql`excluded.awake_minutes`,
         updatedAt: sql`datetime('now')`,
       },
+      setWhere: changed,
     })
   );
 }
 
 function buildBodyMeasurementQueries(db: WifeDatabase, rows: BodyMeasurementPayload[]) {
+  const changed = dataDiffers(bodyMeasurements);
   return rows.map((row) =>
     db.insert(bodyMeasurements).values({
+      id: existingId(bodyMeasurements, eq(bodyMeasurements.type, row.type), eq(bodyMeasurements.date, row.date)),
       type: row.type,
       date: row.date,
       value: row.value,
       updatedAt: sql`datetime('now')`,
     }).onConflictDoUpdate({
-      target: [bodyMeasurements.type, bodyMeasurements.date],
+      target: bodyMeasurements.id,
       set: {
         value: sql`excluded.value`,
         updatedAt: sql`datetime('now')`,
       },
+      setWhere: changed,
     })
   );
 }
