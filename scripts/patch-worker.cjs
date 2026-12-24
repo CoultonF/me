@@ -6,10 +6,10 @@ const shimPath = path.join(__dirname, '..', 'dist', '_worker.js', 'index.js');
 
 const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
 // Remove fields that conflict with Pages deploy
-delete cfg.assets;       // Reserved binding in Pages
+delete cfg.assets; // Reserved binding in Pages
 delete cfg.rules;
-delete cfg.main;         // Conflicts with pages_build_output_dir
-delete cfg.no_bundle;    // Not used by Pages
+delete cfg.main; // Conflicts with pages_build_output_dir
+delete cfg.no_bundle; // Not used by Pages
 // Remove absolute paths that won't work in CI
 delete cfg.configPath;
 delete cfg.userConfigPath;
@@ -37,8 +37,7 @@ if (fs.existsSync(clientDir)) {
 
 // Only these paths run the Function; everything else is a static file or the static 404.
 // Cloudflare doesn't document whether /private/* also matches /private, so list both.
-// Images are served at /private/_image. Astro's default, /_image, is listed so it can never become a static path.
-const include = ['/api/*', '/_image', '/private', '/private/*'];
+const include = ['/api/*', '/private', '/private/*'];
 const runsFunction = route =>
   include.some(rule => (rule.endsWith('/*') ? route.startsWith(rule.slice(0, -1)) : route === rule));
 

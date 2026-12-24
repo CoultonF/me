@@ -25,7 +25,7 @@ const NO_DATA: readonly object[] = [];
 /** Index of the target nearest to `x`, or -1 if there are none. Of several in the same place, the first. */
 function nearest(targets: Target[], x: number): number {
   const found = targets.find((target, i) => x <= (target.x + (targets[i + 1]?.x ?? Infinity)) / 2);
-  return targets.findIndex((target) => target.x === found?.x);
+  return targets.findIndex(target => target.x === found?.x);
 }
 
 interface CursorProps {
@@ -106,10 +106,6 @@ function Chart({
   }
 
   function handleKey(event: KeyboardEvent) {
-    if (event.key === 'Escape') {
-      setIsDismissed(true);
-      return;
-    }
     const index = keyboard?.index ?? 0;
     if (event.key === 'Enter') {
       setKeyboard({ index, isOn: !keyboard?.isOn });
@@ -138,10 +134,10 @@ function Chart({
     <div
       ref={wrapper}
       style={{ position: 'relative', cursor: 'default', width, height }}
-      onMouseEnter={(event) => select(find(event, event.target))}
-      onMouseMove={(event) => select(find(event, event.target))}
+      onMouseEnter={event => select(find(event, event.target))}
+      onMouseMove={event => select(find(event, event.target))}
       onMouseLeave={() => select(null)}
-      onTouchMove={(event) => {
+      onTouchMove={event => {
         const touch = event.touches[0];
         // The target of a touch stays the element it started on.
         const found = touch && find(touch, document.elementFromPoint(touch.clientX, touch.clientY));
@@ -155,7 +151,7 @@ function Chart({
         style={{ display: 'block' }}
         role="application"
         tabIndex={0}
-        onFocus={() => setKeyboard((last) => last ?? { index: 0, isOn: true })}
+        onFocus={() => setKeyboard(last => last ?? { index: 0, isOn: true })}
         onKeyDown={handleKey}
       >
         {layers.surfaces}
@@ -181,7 +177,7 @@ function Chart({
         </div>
       )}
       {tooltip && (
-        <TooltipBox at={shown && { x: shown.x, y }} plot={plot}>
+        <TooltipBox at={shown && { x: shown.x, y }} plot={plot} onDismiss={() => setIsDismissed(true)}>
           {shown && fillTemplate(tooltip.content, { active: true, payload: shown.payload, label: shown.label })}
         </TooltipBox>
       )}

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import type { Point } from './curves';
 import type { Plot } from './layout';
@@ -16,11 +16,23 @@ interface TooltipBoxProps {
   at: Point | null;
   /** The area the tooltip stays in. */
   plot: Plot;
+  /** Called when Escape is pressed anywhere on the page while the tooltip shows. */
+  onDismiss: () => void;
   children: ReactNode;
 }
 
-export function TooltipBox({ at, plot, children }: TooltipBoxProps) {
+export function TooltipBox({ at, plot, onDismiss, children }: TooltipBoxProps) {
   const box = useRef<HTMLDivElement>(null);
+  const isShown = at !== null;
+
+  useEffect(() => {
+    if (!isShown) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onDismiss();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [isShown, onDismiss]);
 
   // The side depends on the size of the content, so this has to wait until the content is in the page.
   useLayoutEffect(() => {

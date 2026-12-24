@@ -168,7 +168,7 @@ export const Legend: Part<LegendProps> = () => null;
 
 /** The elements among `children`, with fragments opened up. */
 export function flatten(children: ReactNode): ReactElement[] {
-  return Children.toArray(children).flatMap((child) => {
+  return Children.toArray(children).flatMap(child => {
     if (!isValidElement<{ children?: ReactNode }>(child)) return [];
     return child.type === Fragment ? flatten(child.props.children) : [child];
   });
@@ -178,4 +178,4 @@ export const isPart = <P>(element: ReactElement, part: Part<P>): element is Reac
 
 /** The props of every `part` among `elements`. */
 export const propsOf = <P>(elements: ReactElement[], part: Part<P>): P[] =>
-  elements.filter((element) => isPart(element, part)).map((element) => element.props);
+  elements.filter(element => isPart(element, part)).map(element => element.props);

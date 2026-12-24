@@ -148,7 +148,7 @@ function splitRuns<T>(points: (T | null)[]): T[][] {
     if (point) runs.at(-1)!.push(point);
     else runs.push([]);
   }
-  return runs.filter((run) => run.length > 0);
+  return runs.filter(run => run.length > 0);
 }
 
 /** Places `count` bars side by side in a band. */
@@ -203,22 +203,22 @@ export function layoutChart(input: LayoutInput): Layout {
   const numericX = isNumeric
     ? numericAxis(
         { ...xProps, type: 'number' },
-        extent([data, ...scatters.map((scatter) => scatter.data ?? [])].flat().map(xValue)),
+        extent([data, ...scatters.map(scatter => scatter.data ?? [])].flat().map(xValue)),
         [plot.left, plot.right],
       )
     : null;
   const categories = categoryScale(data.length, plot.left, plot.right - plot.left, bars.length > 0);
   /** Position of each row of the chart's own data. */
-  const xs = numericX ? data.map((row) => numericX.scale?.(xValue(row)) ?? null) : categories.centers;
+  const xs = numericX ? data.map(row => numericX.scale?.(xValue(row)) ?? null) : categories.centers;
 
   let band = categories.bandwidth;
   if (numericX) {
-    const sorted = xs.filter((x) => x !== null).sort((a, b) => a - b);
+    const sorted = xs.filter(x => x !== null).sort((a, b) => a - b);
     band = sorted.length > 1 ? Math.min(...sorted.slice(1).map((x, i) => x - sorted[i]!)) : 0;
   }
 
   const xTicks = numericX
-    ? numericX.ticks.map((tick) => ({ at: numericX.scale?.(tick) ?? 0, text: labelText(tick, xProps) }))
+    ? numericX.ticks.map(tick => ({ at: numericX.scale?.(tick) ?? 0, text: labelText(tick, xProps) }))
     : data.map((row, i) => ({ at: categories.centers[i]!, text: labelText(xValue(row), xProps) }));
   const xFit = { side: 'width', length: width, keepEnds: xProps.interval === 'preserveStartEnd' } as const;
 
@@ -228,13 +228,13 @@ export function layoutChart(input: LayoutInput): Layout {
 
   const yAxes = yProps.map((props, i) => {
     const onAxis = (series: { yAxisId?: string }) => series.yAxisId === props.yAxisId;
-    const values = [...lines, ...areas, ...bars, ...scatters].filter(onAxis).flatMap((series) => {
+    const values = [...lines, ...areas, ...bars, ...scatters].filter(onAxis).flatMap(series => {
       if (stacked.has(series)) return [];
       const key = props.dataKey ?? series.dataKey;
       const rows = ('data' in series && series.data) || data;
-      return key === undefined ? [] : rows.map((row) => read(row, key));
+      return key === undefined ? [] : rows.map(row => read(row, key));
     });
-    const stacks = extent([...areas, ...bars].filter(onAxis).flatMap((series) => stacked.get(series) ?? []));
+    const stacks = extent([...areas, ...bars].filter(onAxis).flatMap(series => stacked.get(series) ?? []));
     // Stacks that are zero throughout leave the axis empty.
     if (stacks && (stacks[0] !== 0 || stacks[1] !== 0)) values.push(...stacks);
     const range: Domain = props.reversed ? [plot.top, plot.bottom] : [plot.bottom, plot.top];
@@ -249,7 +249,7 @@ export function layoutChart(input: LayoutInput): Layout {
   }
 
   const yTicks = ({ props, ticks, scale }: ResolvedYAxis) =>
-    ticks.map((tick) => ({ at: scale?.(tick) ?? 0, text: labelText(tick, props) }));
+    ticks.map(tick => ({ at: scale?.(tick) ?? 0, text: labelText(tick, props) }));
   const yFit = { side: 'height', length: height, keepEnds: false } as const;
 
   // ── Parts ──
@@ -274,7 +274,7 @@ export function layoutChart(input: LayoutInput): Layout {
     });
   }
 
-  const slotKeys = [...new Set(bars.map((bar) => bar.stackId ?? bar))];
+  const slotKeys = [...new Set(bars.map(bar => bar.stackId ?? bar))];
   const slots = barSlots(band, slotKeys.length, bars[0]?.barSize);
 
   function barRects(props: BarProps): Rect[] {
@@ -308,8 +308,8 @@ export function layoutChart(input: LayoutInput): Layout {
   function placePart(element: ReactElement): DrawnPart | null {
     if (isPart(element, CartesianGrid)) {
       // The grid leaves out the lines whose labels would not fit at the page's own font size.
-      const rows = visibleLabels(yTicks(yAxes[0]!), yFit).map((label) => label.at);
-      const columns = visibleLabels(xTicks, xFit).map((label) => label.at);
+      const rows = visibleLabels(yTicks(yAxes[0]!), yFit).map(label => label.at);
+      const columns = visibleLabels(xTicks, xFit).map(label => label.at);
       return {
         kind: 'grid',
         props: element.props,
@@ -320,17 +320,17 @@ export function layoutChart(input: LayoutInput): Layout {
     if (isPart(element, Line)) {
       const { props } = element;
       const all = linePoints(props);
-      const points = all.filter((p) => p !== null);
+      const points = all.filter(p => p !== null);
       const hasDots = props.dot !== false || all.length === 1;
       return { kind: 'line', props, runs: props.connectNulls ? [points] : splitRuns(all), dots: hasDots ? points : [] };
     }
     if (isPart(element, Area)) {
       const { props } = element;
       const all = areaPoints(props);
-      const runs = splitRuns(all).map((run) => ({
-        top: run.map((p) => p.top),
-        base: run.map((p) => p.base),
-        isRange: run.some((p) => p.isRange),
+      const runs = splitRuns(all).map(run => ({
+        top: run.map(p => p.top),
+        base: run.map(p => p.base),
+        isRange: run.some(p => p.isRange),
       }));
       return { kind: 'area', props, runs, dots: all.length === 1 && all[0] ? [all[0].top] : [] };
     }
@@ -373,7 +373,7 @@ export function layoutChart(input: LayoutInput): Layout {
       value: key === undefined ? undefined : read(row, key),
       payload: row,
     });
-    const isScatter = scatters.some((scatter) => scatter === series);
+    const isScatter = scatters.some(scatter => scatter === series);
     const entries = isScatter
       ? [
           entry(xProps?.dataKey, xProps?.name),
@@ -389,7 +389,7 @@ export function layoutChart(input: LayoutInput): Layout {
   };
 
   function pointTargets(): Target[] {
-    return scatters.flatMap((series) =>
+    return scatters.flatMap(series =>
       scatterPoints(series).map(({ cx, cy, payload: row }) => ({
         x: cx,
         y: cy,
@@ -401,13 +401,13 @@ export function layoutChart(input: LayoutInput): Layout {
   }
 
   function rowTargets(): Target[] {
-    const series = elements.flatMap((element) =>
+    const series = elements.flatMap(element =>
       isPart(element, Line) || isPart(element, Area) || isPart(element, Bar) || isPart(element, Scatter)
         ? [element.props]
         : [],
     );
-    const lineDots = lines.map((props) => ({ fill: props.stroke, points: linePoints(props) }));
-    const areaDots = areas.map((props) => ({
+    const lineDots = lines.map(props => ({ fill: props.stroke, points: linePoints(props) }));
+    const areaDots = areas.map(props => ({
       fill: props.stroke === 'none' ? props.fill : props.stroke,
       points: areaPoints(props),
     }));
@@ -418,11 +418,11 @@ export function layoutChart(input: LayoutInput): Layout {
         ...areaDots.flatMap(({ fill, points }) => {
           const at = points[i];
           if (!at) return [];
-          return (at.isRange ? [at.top, at.base] : [at.top]).map((p) => ({ ...p, fill }));
+          return (at.isRange ? [at.top, at.base] : [at.top]).map(p => ({ ...p, fill }));
         }),
         ...lineDots.flatMap(({ fill, points }) => (points[i] ? [{ ...points[i], fill }] : [])),
       ];
-      return [{ x, label: labelOf(row), payload: series.flatMap((props) => payloadOf(row, props)), dots }];
+      return [{ x, label: labelOf(row), payload: series.flatMap(props => payloadOf(row, props)), dots }];
     });
   }
 
@@ -430,15 +430,15 @@ export function layoutChart(input: LayoutInput): Layout {
     plot,
     band,
     xAxis: { props: xProps, labels: visibleLabels(xTicks, { ...xFit, fontSize: xProps.tick.fontSize }) },
-    yAxes: yAxes.map((axis) => ({
+    yAxes: yAxes.map(axis => ({
       props: axis.props,
       edge: axis.edge,
-      labels: visibleLabels(yTicks(axis), { ...yFit, fontSize: axis.props.tick.fontSize }).map((label) => ({
+      labels: visibleLabels(yTicks(axis), { ...yFit, fontSize: axis.props.tick.fontSize }).map(label => ({
         ...label,
         lines: wrapLabel(label.text, axis.props.width ?? Y_AXIS_WIDTH),
       })),
     })),
-    parts: elements.map(placePart).filter((part) => part !== null),
+    parts: elements.map(placePart).filter(part => part !== null),
     // Sorted, so that the nearest one is easy to find.
     targets: selectPoints ? pointTargets() : rowTargets().sort((a, b) => a.x - b.x),
   };

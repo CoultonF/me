@@ -94,5 +94,5 @@ export function wrapLabel(text: string, width: number): string[] {
       lines.push({ text: word, width: wordWidth });
     }
   }
-  return lines.map((line) => line.text);
+  return lines.map(line => line.text);
 }

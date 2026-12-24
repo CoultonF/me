@@ -85,7 +85,7 @@ export function resolveDomain([low, high]: readonly [DomainBound, DomainBound], 
 export type Scale = (value: unknown) => number | null;
 
 export function linearScale([d0, d1]: Domain, [r0, r1]: Domain): Scale {
-  return (value) => {
+  return value => {
     if (value == null) return null;
     const t = d1 === d0 ? 0.5 : (Number(value) - d0) / (d1 - d0);
     // Written this way, both ends of the domain land exactly on the ends of the range.

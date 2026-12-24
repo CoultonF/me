@@ -25,7 +25,9 @@ export const onRequest = defineMiddleware(async ({ request, routePattern, url },
   if (routePattern !== '/private' && !routePattern.startsWith('/private/')) return next();
 
   const allowed = import.meta.env.DEV || (await hasAccessLogin(request));
-  const response = allowed ? await next() : refuse(routePattern, url);
+  const answer = allowed ? await next() : refuse(routePattern, url);
+  // A copy, because the image endpoint passes on a fetched response, whose headers can't be changed.
+  const response = new Response(answer.body, answer);
   response.headers.set('Cache-Control', 'private, no-store');
   return response;
 });

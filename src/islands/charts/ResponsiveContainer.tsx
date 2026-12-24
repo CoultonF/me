@@ -19,7 +19,7 @@ export function ResponsiveContainer({ width, height, children }: Props) {
     const measure = () => {
       const rect = element.getBoundingClientRect();
       const next = { width: Math.round(rect.width), height: Math.round(rect.height) };
-      setSize((last) => (last.width === next.width && last.height === next.height ? last : next));
+      setSize(last => (last.width === next.width && last.height === next.height ? last : next));
     };
     measure();
     const observer = new ResizeObserver(measure);

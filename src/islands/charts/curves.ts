@@ -71,8 +71,8 @@ function splineControls(v: number[]): { first: number[]; second: number[] } {
 
 function natural(points: Point[]): string {
   if (points.length < 3) return linear(points);
-  const x = splineControls(points.map((p) => p.x));
-  const y = splineControls(points.map((p) => p.y));
+  const x = splineControls(points.map(p => p.x));
+  const y = splineControls(points.map(p => p.y));
   return bezier(points, (_from, _to, i) => [
     { x: x.first[i]!, y: y.first[i]! },
     { x: x.second[i]!, y: y.second[i]! },
@@ -82,7 +82,7 @@ function natural(points: Point[]): string {
 const linear = (points: Point[]) =>
   points
     .slice(1)
-    .map((p) => `L${at(p.x, p.y)}`)
+    .map(p => `L${at(p.x, p.y)}`)
     .join('');
 
 const stepAfter = (points: Point[]) =>
@@ -118,7 +118,7 @@ export function areaPath(points: Point[], base: Point[], type: CurveType): strin
 /** A bar with its corners rounded: [top left, top right, bottom right, bottom left]. */
 export function barPath(x: number, y: number, width: number, height: number, radius: readonly number[]): string {
   const limit = Math.min(width, Math.abs(height)) / 2;
-  const [tl = 0, tr = 0, br = 0, bl = 0] = radius.map((r) => Math.min(r, limit));
+  const [tl = 0, tr = 0, br = 0, bl = 0] = radius.map(r => Math.min(r, limit));
   // Bars below zero have a negative height and are drawn upside down.
   const down = Math.sign(height);
   const arc = (r: number, toX: number, toY: number) =>

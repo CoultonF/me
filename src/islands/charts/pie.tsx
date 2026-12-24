@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ResponsiveContainer } from './ResponsiveContainer';
 import { TooltipBox } from './Tooltip';
 
@@ -46,13 +46,6 @@ function SizedDonut({
 }: Props & { width?: number }) {
   const [hovered, setHovered] = useState<number | null>(null);
 
-  useEffect(() => {
-    if (hovered === null) return;
-    const onKeyDown = (e: KeyboardEvent) => e.key === 'Escape' && setHovered(null);
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [hovered]);
-
   const polar = (radius: number, degrees: number) => ({
     x: width / 2 + radius * Math.cos((degrees * Math.PI) / 180),
     y: height / 2 - radius * Math.sin((degrees * Math.PI) / 180),
@@ -65,7 +58,7 @@ function SizedDonut({
   const direction = clockwise ? -1 : 1;
   const gap = slices.length > 1 ? paddingAngle : 0;
   const total = slices.reduce((sum, s) => sum + s.value, 0);
-  const available = 360 - gap * slices.filter((s) => s.value > 0).length;
+  const available = 360 - gap * slices.filter(s => s.value > 0).length;
   let angle = startAngle;
   const arcs = slices.map(({ value }) => {
     if (value <= 0) return null;
@@ -88,9 +81,9 @@ function SizedDonut({
         width={width}
         height={height}
         style={{ display: 'block' }}
-        onMouseOver={(e) => setHovered(sliceIndex(e.target))}
+        onMouseOver={e => setHovered(sliceIndex(e.target))}
         onMouseLeave={() => setHovered(null)}
-        onTouchMove={(e) => {
+        onTouchMove={e => {
           const touch = e.touches[0];
           const target = touch ? document.elementFromPoint(touch.clientX, touch.clientY) : null;
           const index = e.currentTarget.contains(target) ? sliceIndex(target) : null;
@@ -100,7 +93,11 @@ function SizedDonut({
         {arcs.map((arc, i) => arc && <path key={i} data-slice={i} d={arc.d} fill={slices[i]?.color} stroke={stroke} />)}
       </svg>
       {tooltip && (
-        <TooltipBox at={anchor ?? null} plot={{ top: EDGE, left: EDGE, right: width - EDGE, bottom: height - EDGE }}>
+        <TooltipBox
+          at={anchor ?? null}
+          plot={{ top: EDGE, left: EDGE, right: width - EDGE, bottom: height - EDGE }}
+          onDismiss={() => setHovered(null)}
+        >
           {hovered !== null && tooltip(hovered)}
         </TooltipBox>
       )}

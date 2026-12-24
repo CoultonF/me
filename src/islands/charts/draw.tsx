@@ -19,10 +19,10 @@ function drawGrid(part: DrawnPart, { plot }: Layout): ReactNode {
   if (part.kind !== 'grid') return null;
   return (
     <g fill="none" {...part.props}>
-      {part.rows.map((y) => (
+      {part.rows.map(y => (
         <line key={`row-${y}`} x1={plot.left} x2={plot.right} y1={y} y2={y} />
       ))}
-      {part.columns.map((x) => (
+      {part.columns.map(x => (
         <line key={`column-${x}`} x1={x} x2={x} y1={plot.top} y2={plot.bottom} />
       ))}
     </g>
@@ -83,7 +83,7 @@ function drawLine(part: DrawnPart): ReactNode {
   const { type = 'linear', stroke, strokeWidth = 1, strokeDasharray } = part.props;
   return (
     <path
-      d={part.runs.map((run) => linePath(run, type)).join('')}
+      d={part.runs.map(run => linePath(run, type)).join('')}
       fill="none"
       stroke={stroke}
       strokeWidth={strokeWidth}
