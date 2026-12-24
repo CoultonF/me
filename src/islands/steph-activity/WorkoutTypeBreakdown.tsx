@@ -1,4 +1,4 @@
-import { PieChart, Pie, Tooltip, ResponsiveContainer } from 'recharts';
+import { Donut } from '../charts/pie';
 import type { WorkoutTypeBreakdown as WTB } from '../../lib/types/steph-activity';
 
 interface Props {
@@ -28,14 +28,12 @@ function formatType(type: string): string {
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-function BreakdownTooltip({ active, payload }: { active?: boolean; payload?: { payload?: WTB & { fill: string } }[] }) {
-  if (!active || !payload?.[0]?.payload) return null;
-  const d = payload[0].payload;
+function BreakdownTooltip({ item }: { item: WTB }) {
   return (
     <div className="bg-tile border border-stroke rounded-lg p-3 shadow-lg">
-      <div className="text-sm font-semibold text-heading">{formatType(d.type)}</div>
-      <div className="text-xs text-subtle">{formatDuration(d.totalDurationSeconds)}</div>
-      <div className="text-xs text-subtle">{d.count} session{d.count !== 1 ? 's' : ''}</div>
+      <div className="text-sm font-semibold text-heading">{formatType(item.type)}</div>
+      <div className="text-xs text-subtle">{formatDuration(item.totalDurationSeconds)}</div>
+      <div className="text-xs text-subtle">{item.count} session{item.count !== 1 ? 's' : ''}</div>
     </div>
   );
 }
@@ -52,21 +50,17 @@ export default function WorkoutTypeBreakdownChart({ breakdown }: Props) {
   return (
     <div className="bg-tile border border-stroke rounded-lg p-4 md:p-6">
       <div className="text-xs font-medium text-dim uppercase tracking-wide mb-4">Workout Types</div>
-      <ResponsiveContainer width="100%" height={220}>
-        <PieChart>
-          <Pie
-            data={breakdown.map((item, i) => ({ ...item, fill: COLORS[i % COLORS.length] }))}
-            dataKey="totalDurationSeconds"
-            nameKey="type"
-            cx="50%"
-            cy="50%"
-            innerRadius={50}
-            outerRadius={80}
-            isAnimationActive={false}
-          />
-          <Tooltip content={<BreakdownTooltip />} />
-        </PieChart>
-      </ResponsiveContainer>
+      <Donut
+        slices={breakdown.map((item, i) => ({
+          value: item.totalDurationSeconds,
+          color: COLORS[i % COLORS.length]!,
+        }))}
+        height={220}
+        innerRadius={50}
+        outerRadius={80}
+        stroke="#fff"
+        tooltip={(i) => breakdown[i] && <BreakdownTooltip item={breakdown[i]} />}
+      />
       <div className="flex flex-wrap justify-center gap-3 mt-2">
         {breakdown.map((item, i) => (
           <div key={item.type} className="flex items-center gap-1.5 text-xs text-subtle">

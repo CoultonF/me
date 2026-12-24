@@ -2,6 +2,7 @@
 import '@/styles/global.css';
 import { Image } from 'astro:assets';
 import { ClientRouter } from 'astro:transitions';
+import interFont from '@/assets/fonts/inter-latin-400-900.woff2?url';
 import profilePhoto from '@/assets/profile.jpg';
 
 interface Props {
@@ -37,9 +38,7 @@ const nav = [
   <meta property="og:description" content={description} />
   <meta property="og:image" content="/og-image.svg" />
   <meta name="twitter:card" content="summary_large_image" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="preload" href={interFont} as="font" type="font/woff2" crossorigin />
   <ClientRouter />
 
   <script is:inline>
@@ -127,7 +126,7 @@ const nav = [
   </main>
 
   <footer class="ml-0 md:ml-[280px] border-t border-stroke-soft px-5 md:px-12 py-6">
-    <span class="text-[0.8rem] text-ghost">&copy; {year} Coulton Fraser</span>
+    <span class="text-[0.8rem] text-ghost">&copy; <span class="footer-year">{year}</span> Coulton Fraser</span>
   </footer>
 
   <script>
@@ -156,8 +155,17 @@ const nav = [
       }
     });
 
+    // Public pages are built once, so the year in their HTML is the year of the last deploy
+    function updateYear() {
+      const year = document.querySelector('.footer-year');
+      if (year) year.textContent = String(new Date().getFullYear());
+    }
+
     // Runs on initial load + every view transition navigation
-    document.addEventListener('astro:page-load', initInteractions);
+    document.addEventListener('astro:page-load', () => {
+      initInteractions();
+      updateYear();
+    });
   </script>
 </body>
 </html>

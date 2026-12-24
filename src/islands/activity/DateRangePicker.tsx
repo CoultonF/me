@@ -1,3 +1,5 @@
+import { useHydrated } from '../shared/useHydrated';
+
 type Range = string;
 
 interface Props {
@@ -5,8 +7,7 @@ interface Props {
   onChange: (range: Range) => void;
 }
 
-const currentYear = new Date().getFullYear();
-const years = Array.from({ length: currentYear - 2023 }, (_, i) => currentYear - i);
+const FIRST_YEAR = 2024;
 
 const durations: { value: Range; label: string }[] = [
   { value: '7d', label: '7d' },
@@ -18,6 +19,9 @@ const durations: { value: Range; label: string }[] = [
 const isYear = (v: string) => /^\d{4}$/.test(v);
 
 export default function DateRangePicker({ selected, onChange }: Props) {
+  const lastYear = useHydrated() ? new Date().getFullYear() : FIRST_YEAR;
+  const years = Array.from({ length: lastYear - FIRST_YEAR + 1 }, (_, i) => lastYear - i);
+
   return (
     <div className="flex gap-1 rounded-lg bg-page border border-stroke p-1">
       {durations.map((r) => (

@@ -9,7 +9,7 @@ import {
   Tooltip,
   ResponsiveContainer,
   ReferenceLine,
-} from 'recharts';
+} from '../charts';
 import type { StephSleepSession, StephWorkout } from '../../lib/types/steph-activity';
 
 interface Props {

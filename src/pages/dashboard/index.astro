@@ -2,6 +2,8 @@
 import SiteLayout from '@/layouts/SiteLayout.astro';
 import MonthlyCalendarDashboard from '@/islands/MonthlyCalendarDashboard';
 import CorrelationDashboard from '@/islands/CorrelationDashboard';
+
+export const prerender = true;
 ---
 
 <SiteLayout title="Dashboard | Coulton Fraser" activePath="/dashboard">

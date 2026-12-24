@@ -1,15 +1,11 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import type { CalendarAPIResponse, CalendarDay } from '@/lib/types/calendar';
 import MonthNavigator from './calendar/MonthNavigator';
 import CalendarGrid from './calendar/CalendarGrid';
 import ErrorBoundary from './shared/ErrorBoundary';
 import Skeleton from './shared/Skeleton';
-import { utcToLocalDate } from './shared/dates';
-
-function getCurrentMonth(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-}
+import { currentMonthStr, utcToLocalDate } from './shared/dates';
+import { useHydrated } from './shared/useHydrated';
 
 function buildCalendarDays(data: CalendarAPIResponse): CalendarDay[] {
   const [year, mon] = data.month.split('-').map(Number) as [number, number];
@@ -111,7 +107,10 @@ function CalendarSkeleton() {
 }
 
 export default function MonthlyCalendarDashboard() {
-  const [currentMonth, setCurrentMonth] = useState(getCurrentMonth);
+  const hydrated = useHydrated();
+  const [pickedMonth, setPickedMonth] = useState<string | null>(null);
+  const thisMonth = useMemo(() => (hydrated ? currentMonthStr() : null), [hydrated]);
+  const month = pickedMonth ?? thisMonth;
   const [days, setDays] = useState<CalendarDay[] | null>(null);
   const [loading, setLoading] = useState(true);
   const cache = useRef(new Map<string, CalendarDay[]>());
@@ -139,26 +138,22 @@ export default function MonthlyCalendarDashboard() {
   }, []);
 
   useEffect(() => {
-    fetchMonth(currentMonth);
-  }, [currentMonth, fetchMonth]);
-
-  const handleMonthChange = (month: string) => {
-    setCurrentMonth(month);
-  };
+    if (month) fetchMonth(month);
+  }, [month, fetchMonth]);
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold text-heading">Dashboard</h2>
-        <MonthNavigator month={currentMonth} onMonthChange={handleMonthChange} />
+        <MonthNavigator month={month} onMonthChange={setPickedMonth} />
       </div>
 
       <ErrorBoundary fallbackTitle="Calendar failed to load">
         <div className="bg-tile border border-stroke rounded-lg p-3 md:p-5">
-          {loading || !days ? (
+          {loading || !days || !month ? (
             <CalendarSkeleton />
           ) : (
-            <CalendarGrid days={days} month={currentMonth} />
+            <CalendarGrid days={days} month={month} />
           )}
         </div>
       </ErrorBoundary>

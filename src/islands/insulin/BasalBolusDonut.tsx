@@ -1,4 +1,4 @@
-import { PieChart, Pie, Cell, ResponsiveContainer } from 'recharts';
+import { Donut } from '../charts/pie';
 import type { InsulinStats } from '../../lib/types/insulin';
 
 interface Props {
@@ -12,7 +12,6 @@ const SEGMENTS = [
 
 export default function BasalBolusDonut({ stats }: Props) {
   const data = SEGMENTS.map((s) => ({
-    name: s.label,
     value: stats[s.key],
     color: s.color,
   })).filter((d) => d.value > 0);
@@ -30,25 +29,15 @@ export default function BasalBolusDonut({ stats }: Props) {
     <div className="bg-tile border border-stroke rounded-lg p-6">
       <div className="text-xs font-medium text-dim uppercase tracking-wide mb-3">Basal / Bolus Split</div>
       <div className="relative">
-        <ResponsiveContainer width="100%" height={200}>
-          <PieChart>
-            <Pie
-              data={data}
-              cx="50%"
-              cy="50%"
-              innerRadius={60}
-              outerRadius={85}
-              paddingAngle={2}
-              dataKey="value"
-              startAngle={90}
-              endAngle={-270}
-            >
-              {data.map((entry, i) => (
-                <Cell key={i} fill={entry.color} stroke="none" />
-              ))}
-            </Pie>
-          </PieChart>
-        </ResponsiveContainer>
+        <Donut
+          slices={data}
+          height={200}
+          innerRadius={60}
+          outerRadius={85}
+          startAngle={90}
+          clockwise
+          paddingAngle={2}
+        />
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
           <div className="text-center">
             <div className="text-3xl font-bold text-heading">{stats.avgDailyTotal}u</div>

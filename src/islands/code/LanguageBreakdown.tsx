@@ -1,4 +1,4 @@
-import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
+import { Donut } from '../charts/pie';
 
 interface Language {
   language: string;
@@ -73,35 +73,22 @@ export default function LanguageBreakdown({ languages }: Props) {
 
       <div className="flex flex-col sm:flex-row items-center gap-4">
         <div className="w-[160px] h-[160px] shrink-0">
-          <ResponsiveContainer width="100%" height="100%">
-            <PieChart>
-              <Pie
-                data={chartData}
-                cx="50%"
-                cy="50%"
-                innerRadius={40}
-                outerRadius={72}
-                dataKey="value"
-                strokeWidth={0}
-              >
-                {chartData.map((entry, i) => (
-                  <Cell key={i} fill={entry.color} />
-                ))}
-              </Pie>
-              <Tooltip
-                content={({ payload }) => {
-                  const d = payload?.[0]?.payload as (typeof chartData)[0] | undefined;
-                  if (!d) return null;
-                  return (
-                    <div className="bg-tile border border-stroke rounded-lg px-3 py-2 shadow-lg text-xs">
-                      <div className="font-medium text-body">{d.name}</div>
-                      <div className="text-subtle">{d.percentage}% &middot; {formatBytes(d.value)}</div>
-                    </div>
-                  );
-                }}
-              />
-            </PieChart>
-          </ResponsiveContainer>
+          <Donut
+            slices={chartData}
+            height={160}
+            innerRadius={40}
+            outerRadius={72}
+            tooltip={(i) => {
+              const d = chartData[i];
+              if (!d) return null;
+              return (
+                <div className="bg-tile border border-stroke rounded-lg px-3 py-2 shadow-lg text-xs">
+                  <div className="font-medium text-body">{d.name}</div>
+                  <div className="text-subtle">{d.percentage}% &middot; {formatBytes(d.value)}</div>
+                </div>
+              );
+            }}
+          />
         </div>
 
         <div className="flex-1 grid grid-cols-1 gap-1.5 min-w-0">
