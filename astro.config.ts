@@ -16,7 +16,7 @@ export default defineConfig({
     adapter: (await import('@astrojs/cloudflare')).default({ imageService: 'compile' }),
     // 'file' writes code.html, which Pages serves at /code; code/index.html would redirect to /code/.
     build: { format: 'file' },
-    // Only the server-rendered pages under /private use the image endpoint, and /_image has no Function.
+    // Only the server-rendered pages under /private use the image endpoint, so it sits behind the same login.
     image: { endpoint: { route: '/private/_image', entrypoint: undefined } },
   }),
   integrations: [react()],
