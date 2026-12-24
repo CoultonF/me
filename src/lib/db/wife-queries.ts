@@ -1,4 +1,5 @@
 import { desc, and, gte, inArray, lt, lte, sql } from 'drizzle-orm';
+import { vitalSchema } from '../apple-health/types';
 import { addDays } from '../dates';
 import { sum } from '../sum';
 import type { WifeDatabase } from './wife-client';
@@ -96,9 +97,6 @@ export async function getStephSleep(db: WifeDatabase, start: string, end: string
   return rows;
 }
 
-// Every type `vitalSchema` accepts. Naming them lets SQLite search the (type, date) index instead of scanning the table.
-const VITAL_TYPES = ['vo2max', 'respiratory_rate', 'spo2'];
-
 export async function getStephVitals(db: WifeDatabase, start: string, end: string): Promise<StephVital[]> {
   const rows = await db
     .select({
@@ -107,7 +105,8 @@ export async function getStephVitals(db: WifeDatabase, start: string, end: strin
       value: vitals.value,
     })
     .from(vitals)
-    .where(and(inArray(vitals.type, VITAL_TYPES), gte(vitals.date, start), lte(vitals.date, end)))
+    // Naming the types lets SQLite search the (type, date) index instead of scanning the table
+    .where(and(inArray(vitals.type, vitalSchema.shape.type.options), gte(vitals.date, start), lte(vitals.date, end)))
     .orderBy(vitals.date, vitals.id);
   return rows;
 }
