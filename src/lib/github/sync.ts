@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { githubContributions, githubRepos, githubEvents, githubLanguages } from '../db/schema';
 import { fetchContributions, fetchRepos, fetchRepoLanguages, fetchEvents } from './client';
@@ -119,17 +119,27 @@ function upsertRepos(db: Database, repos: GitHubRepo[]) {
   );
 }
 
-function upsertLanguages(db: Database, repoName: string, languages: Record<string, number>) {
-  return chunk(Object.entries(languages), LANGUAGES_PER_STATEMENT).map((rows) =>
-    db
-      .insert(githubLanguages)
-      .values(rows.map(([language, bytes]) => ({ repoName, language, bytes })))
-      .onConflictDoUpdate({
-        target: [githubLanguages.repoName, githubLanguages.language],
-        set: { bytes: sql`excluded.bytes` },
-        setWhere: sql`${githubLanguages.bytes} IS NOT excluded.bytes`,
-      }),
-  );
+/** Makes the stored languages of a repo match the fetched ones, dropping those it no longer uses. */
+function replaceLanguages(db: Database, repoName: string, languages: Record<string, number>) {
+  const { repoName: storedRepo, language: storedLanguage } = githubLanguages;
+  return [
+    db.delete(githubLanguages).where(
+      and(
+        eq(storedRepo, repoName),
+        sql`${storedLanguage} not in (select value from json_each(${JSON.stringify(Object.keys(languages))}))`,
+      ),
+    ),
+    ...chunk(Object.entries(languages), LANGUAGES_PER_STATEMENT).map((rows) =>
+      db
+        .insert(githubLanguages)
+        .values(rows.map(([language, bytes]) => ({ repoName, language, bytes })))
+        .onConflictDoUpdate({
+          target: [storedRepo, storedLanguage],
+          set: { bytes: sql`excluded.bytes` },
+          setWhere: sql`${githubLanguages.bytes} IS NOT excluded.bytes`,
+        }),
+    ),
+  ];
 }
 
 export async function syncGitHub(db: Database, env: GitHubSyncEnv): Promise<SyncResult> {
@@ -209,7 +219,7 @@ export async function syncGitHub(db: Database, env: GitHubSyncEnv): Promise<Sync
         languageError ??= errorMessage(e);
         continue;
       }
-      await runBatch(db, [...upsertLanguages(db, r.full_name, languages), ...upsertRepos(db, [r])]);
+      await runBatch(db, [...replaceLanguages(db, r.full_name, languages), ...upsertRepos(db, [r])]);
       repoCount++;
       langCount += Object.keys(languages).length;
     }

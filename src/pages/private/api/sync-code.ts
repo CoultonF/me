@@ -27,7 +27,7 @@ export const POST: APIRoute = async () => {
     });
   } catch (e) {
     const msg = errorMessage(e);
-    console.error('[private/api/sync-code]', msg, e);
+    console.error('[private/api/sync-code]', msg);
     return new Response(JSON.stringify({ error: msg }), {
       status: 500,
       headers: { 'Content-Type': 'application/json' },

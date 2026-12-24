@@ -26,11 +26,9 @@ export default {
       return;
     }
 
-    // Every 15 min: sync health data
-    const [tidepool, strava] = await Promise.all([
-      syncTidepool(db, env),
-      syncStravaHeartRate(db, env).catch((e: unknown) => ({ error: errorMessage(e) })),
-    ]);
+    // Every 15 min: sync health data. Strava goes last, to add heart rates to the workouts just stored.
+    const tidepool = await syncTidepool(db, env);
+    const strava = await syncStravaHeartRate(db, env).catch((e: unknown) => ({ error: errorMessage(e) }));
     console.log('[cron] Sync result:', JSON.stringify({ ...tidepool, strava }));
   },
 };

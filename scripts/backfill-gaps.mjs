@@ -143,6 +143,16 @@ function executeSQLFile(statements) {
   }
 }
 
+// ── Daily totals ────────────────────────────────────────────────────
+// The backfill statements from the migration, limited to the days that were just filled
+const [refreshGlucose, refreshInsulin] = readFileSync(resolve(ROOT, 'migrations/0009_daily_rollups.sql'), 'utf-8')
+  .split(';')
+  .filter(statement => statement.includes('INSERT INTO'))
+  .map(statement => (start, end) => {
+    const days = `timestamp >= '${start.slice(0, 10)}' AND timestamp < date('${end.slice(0, 10)}', '+1 day')`;
+    return `${statement.replace('WHERE true', `WHERE ${days}`)};`;
+  });
+
 // ── Backfill glucose ────────────────────────────────────────────────
 async function backfillGlucose(session, chunks) {
   let total = 0;
@@ -168,7 +178,7 @@ async function backfillGlucose(session, chunks) {
       stmts.push(`INSERT OR IGNORE INTO glucose_readings(timestamp,value,trend,source) VALUES ${values};`);
     }
 
-    executeSQLFile(stmts);
+    executeSQLFile([...stmts, refreshGlucose(start, end)]);
     total += data.length;
     console.log(`  Inserted ${data.length} readings (${stmts.length} batches in 1 call)`);
     await sleep(500);
@@ -209,7 +219,7 @@ async function backfillInsulin(session, chunks) {
       stmts.push(`INSERT OR IGNORE INTO insulin_doses(timestamp,units,type,sub_type,duration,source) VALUES ${values};`);
     }
 
-    executeSQLFile(stmts);
+    executeSQLFile([...stmts, refreshInsulin(start, end)]);
     total += rows.length;
     console.log(`  Inserted ${rows.length} doses (${stmts.length} batches in 1 call)`);
     await sleep(500);

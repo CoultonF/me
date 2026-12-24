@@ -1,5 +1,6 @@
-import { eq, getTableColumns, getTableName, sql, type SQL } from 'drizzle-orm';
+import { eq, sql, type SQL } from 'drizzle-orm';
 import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
+import { dataDiffers } from '../db/upsert';
 import type { WifeDatabase } from '../db/wife-client';
 import {
   dailyActivity,
@@ -29,17 +30,6 @@ const D1_BATCH_LIMIT = 500;
  */
 export function existingId(table: SQLiteTable & { id: SQLiteColumn }, ...key: [SQL, ...SQL[]]) {
   return sql`(select ${table.id} from ${table} where ${sql.join(key, sql` and `)})`;
-}
-
-/**
- * True when any column except `id` and `updated_at` differs from the incoming row. `IS NOT` treats nulls as equal.
- * Plain text built once per table, because assembling it for every row is slow enough to matter for the CPU limit.
- */
-export function dataDiffers(table: SQLiteTable) {
-  const dataColumns = Object.values(getTableColumns(table)).filter((c) => c.name !== 'id' && c.name !== 'updated_at');
-  return sql.raw(
-    dataColumns.map((c) => `"${getTableName(table)}"."${c.name}" is not excluded."${c.name}"`).join(' or '),
-  );
 }
 
 function buildDailyActivityQueries(db: WifeDatabase, rows: DailyActivityPayload[]) {

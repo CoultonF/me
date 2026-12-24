@@ -1,7 +1,8 @@
 import { eq, sql } from 'drizzle-orm';
 import type { Database } from '../db/client';
 import { heartRateDaily, hydrationLog } from '../db/schema';
-import { dataDiffers, existingId } from './ingest';
+import { dataDiffers } from '../db/upsert';
+import { existingId } from './ingest';
 import type {
   AppleHealthSyncPayload,
   HeartRateDailyPayload,

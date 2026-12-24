@@ -25,12 +25,10 @@ export const POST: APIRoute = async ({ url }) => {
     const fromParam = url.searchParams.get('from'); // days ago for window start
     const toParam = url.searchParams.get('to');     // days ago for window end (default 0 = now)
 
-    // Normal sync — small default windows, parallel
+    // Normal sync with small default windows. Strava goes last, to add heart rates to the workouts just stored.
     if (!fromParam) {
-      const [tidepool, strava] = await Promise.all([
-        syncTidepool(db, cfEnv),
-        syncStravaHeartRate(db, cfEnv).catch((e: unknown) => ({ error: errorMessage(e) })),
-      ]);
+      const tidepool = await syncTidepool(db, cfEnv);
+      const strava = await syncStravaHeartRate(db, cfEnv).catch((e: unknown) => ({ error: errorMessage(e) }));
       return new Response(JSON.stringify({ ...tidepool, strava }), {
         headers: { 'Content-Type': 'application/json' },
       });
