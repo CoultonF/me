@@ -1,4 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { ResponsiveContainer } from './ResponsiveContainer';
+import { TooltipBox } from './Tooltip';
 
 interface Props {
   slices: { value: number; color: string }[];
@@ -14,21 +16,25 @@ interface Props {
   tooltip?: (index: number) => ReactNode;
 }
 
+/** How far the tooltip stays from the edges. */
 const EDGE = 5;
-const OFFSET = 10;
 
 function sliceIndex(target: EventTarget | null): number | null {
   const index = target instanceof SVGElement ? target.dataset['slice'] : undefined;
   return index === undefined ? null : Number(index);
 }
 
-/** Right of / below the point, or on its other side when that would overflow. */
-function place(point: number, size: number, limit: number): number {
-  return Math.max(point + OFFSET + size > limit - EDGE ? point - OFFSET - size : point + OFFSET, EDGE);
+export function Donut(props: Props) {
+  return (
+    <ResponsiveContainer width="100%" height={props.height}>
+      <SizedDonut {...props} />
+    </ResponsiveContainer>
+  );
 }
 
-export function Donut({
+function SizedDonut({
   slices,
+  width = 0,
   height,
   innerRadius,
   outerRadius,
@@ -37,18 +43,8 @@ export function Donut({
   paddingAngle = 0,
   stroke = 'none',
   tooltip,
-}: Props) {
-  const boxRef = useRef<HTMLDivElement>(null);
-  const tipRef = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
+}: Props & { width?: number }) {
   const [hovered, setHovered] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (!boxRef.current) return;
-    const observer = new ResizeObserver(([entry]) => entry && setWidth(Math.round(entry.contentRect.width)));
-    observer.observe(boxRef.current);
-    return () => observer.disconnect();
-  }, []);
 
   useEffect(() => {
     if (hovered === null) return;
@@ -86,43 +82,27 @@ export function Donut({
 
   const anchor = hovered === null ? undefined : arcs[hovered]?.middle;
 
-  // The tooltip's own size decides which side it goes on. Measuring it before moving it also starts the
-  // transition from the chart's corner.
-  useLayoutEffect(() => {
-    if (!tipRef.current || !anchor) return;
-    const tip = tipRef.current.getBoundingClientRect();
-    tipRef.current.style.transform = `translate(${place(anchor.x, tip.width, width)}px, ${place(anchor.y, tip.height, height)}px)`;
-  });
-
   return (
-    <div ref={boxRef} className="relative" style={{ height }}>
-      {width > 0 && (
-        <svg
-          width={width}
-          height={height}
-          className="absolute top-0 left-0"
-          onMouseOver={(e) => setHovered(sliceIndex(e.target))}
-          onMouseLeave={() => setHovered(null)}
-          onTouchMove={(e) => {
-            const touch = e.touches[0];
-            const target = touch ? document.elementFromPoint(touch.clientX, touch.clientY) : null;
-            const index = e.currentTarget.contains(target) ? sliceIndex(target) : null;
-            if (index !== null) setHovered(index);
-          }}
-        >
-          {arcs.map(
-            (arc, i) => arc && <path key={i} data-slice={i} d={arc.d} fill={slices[i]?.color} stroke={stroke} />,
-          )}
-        </svg>
-      )}
-      {tooltip && hovered !== null && anchor && (
-        <div
-          ref={tipRef}
-          className="absolute top-0 left-0 pointer-events-none"
-          style={{ transition: 'transform 400ms ease' }}
-        >
-          {tooltip(hovered)}
-        </div>
+    <div style={{ position: 'relative', width, height }}>
+      <svg
+        width={width}
+        height={height}
+        style={{ display: 'block' }}
+        onMouseOver={(e) => setHovered(sliceIndex(e.target))}
+        onMouseLeave={() => setHovered(null)}
+        onTouchMove={(e) => {
+          const touch = e.touches[0];
+          const target = touch ? document.elementFromPoint(touch.clientX, touch.clientY) : null;
+          const index = e.currentTarget.contains(target) ? sliceIndex(target) : null;
+          if (index !== null) setHovered(index);
+        }}
+      >
+        {arcs.map((arc, i) => arc && <path key={i} data-slice={i} d={arc.d} fill={slices[i]?.color} stroke={stroke} />)}
+      </svg>
+      {tooltip && (
+        <TooltipBox at={anchor ?? null} plot={{ top: EDGE, left: EDGE, right: width - EDGE, bottom: height - EDGE }}>
+          {hovered !== null && tooltip(hovered)}
+        </TooltipBox>
       )}
     </div>
   );

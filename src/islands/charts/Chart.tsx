@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { flatten, Legend, propsOf, Tooltip } from './components';
 import type { TooltipProps } from './components';
-import { drawLayers } from './draw';
+import { drawLayers, fillTemplate } from './draw';
 import { layoutChart } from './layout';
 import type { Layout, Margin, Target } from './layout';
 import { TooltipBox } from './Tooltip';
@@ -126,6 +126,7 @@ function Chart({
   // The data can get shorter while a row is selected.
   const target = tooltip ? targets[Math.min(index, targets.length - 1)] : undefined;
   const y = target?.y ?? pointer?.y ?? (plot.top + height) / 2;
+  const shown = !isDismissed && target?.payload.length ? target : null;
 
   const marker = target && tooltip?.cursor !== false && (
     <g pointerEvents="none">
@@ -179,7 +180,11 @@ function Chart({
           <legend.content />
         </div>
       )}
-      {tooltip && <TooltipBox content={tooltip.content} target={(!isDismissed && target) || null} y={y} plot={plot} />}
+      {tooltip && (
+        <TooltipBox at={shown && { x: shown.x, y }} plot={plot}>
+          {shown && fillTemplate(tooltip.content, { active: true, payload: shown.payload, label: shown.label })}
+        </TooltipBox>
+      )}
     </div>
   );
 }
