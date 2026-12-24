@@ -1,13 +1,49 @@
 ---
+import { getImage } from 'astro:assets';
+import heroNarrow from '@/assets/hero-narrow.jpg';
+import heroWide from '@/assets/hero-wide.jpg';
 import SiteLayout from '@/layouts/SiteLayout.astro';
+
+export const prerender = true;
+
+// Source: https://images.unsplash.com/photo-1444628838545-ac4016a5418a (Unsplash license).
+// Both files are cut 40% down the photo, so object-[center_40%] shows the same area it would on the original.
+// hero-wide suits the full 864px column; narrower columns show a taller slice and need hero-narrow.
+const [wide1x, wide2x, narrow784, narrow1080, fallback] = await Promise.all([
+  getImage({ src: heroWide, width: 864, format: 'avif', quality: 45 }),
+  getImage({ src: heroWide, width: 1728, format: 'avif', quality: 35 }),
+  getImage({ src: heroNarrow, width: 784, format: 'avif', quality: 35 }),
+  getImage({ src: heroNarrow, width: 1080, format: 'avif', quality: 30 }),
+  getImage({ src: heroNarrow, width: 784, format: 'webp', quality: 50 }),
+]);
 ---
 
 <SiteLayout title="Coulton Fraser &mdash; Software Architect" activePath="/">
-  <img
-    class="w-full h-[200px] object-cover object-[center_40%] rounded-lg block mb-8 border border-banner-stroke"
-    src="https://images.unsplash.com/photo-1444628838545-ac4016a5418a?auto=format&fit=crop&w=1950&q=80"
-    alt="Alberta landscape"
-  />
+  <picture>
+    <source
+      media="(min-width: 1280px)"
+      type="image/avif"
+      srcset={`${wide1x.src}, ${wide2x.src} 2x`}
+      width="864"
+      height="200"
+    />
+    <source
+      type="image/avif"
+      srcset={`${narrow784.src} 784w, ${narrow1080.src} 1080w`}
+      sizes="(min-width: 768px) calc(100vw - 376px), calc(100vw - 40px)"
+      width="1080"
+      height="720"
+    />
+    <img
+      class="w-full h-[200px] object-cover object-[center_40%] rounded-lg block mb-8 border border-banner-stroke"
+      src={fallback.src}
+      width="1080"
+      height="720"
+      alt="Alberta landscape"
+      loading="eager"
+      fetchpriority="high"
+    />
+  </picture>
 
   <section class="mb-12">
     <h2 class="text-xl font-semibold text-heading mb-5">About</h2>
