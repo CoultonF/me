@@ -10,3 +10,8 @@ declare module 'cloudflare:workers' {
     STRAVA_CLIENT_SECRET: string;
   };
 }
+
+// workerd's shared edge cache, missing from the browser type that wins here
+interface CacheStorage {
+  readonly default: Cache;
+}
