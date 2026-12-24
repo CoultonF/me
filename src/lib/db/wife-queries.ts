@@ -1,4 +1,5 @@
-import { desc, and, gte, lte, sql, count } from 'drizzle-orm';
+import { desc, and, or, between, gte, inArray, lte, sql } from 'drizzle-orm';
+import { sum } from '../sum';
 import type { WifeDatabase } from './wife-client';
 import { dailyActivity, workouts, heartRateDaily, sleepSessions, vitals } from './wife-schema';
 import type {
@@ -16,16 +17,12 @@ import type {
 } from '../types/steph-activity';
 
 export async function getStephDailyActivity(db: WifeDatabase, start: string, end: string): Promise<StephActivityDay[]> {
-  // exercise_minutes is NULL in daily_activity — compute from workouts table
   const rows = await db
     .select({
       date: dailyActivity.date,
       steps: dailyActivity.steps,
       activeCalories: dailyActivity.activeCalories,
-      exerciseMinutes: sql<number | null>`coalesce(
-        ${dailyActivity.exerciseMinutes},
-        (SELECT cast(round(sum(w.duration_seconds) / 60.0) as integer) FROM workouts w WHERE date(w.start_time) = ${dailyActivity.date})
-      )`,
+      exerciseMinutes: dailyActivity.exerciseMinutes,
       standHours: dailyActivity.standHours,
       walkDistanceKm: dailyActivity.walkDistanceKm,
       cycleDistanceKm: dailyActivity.cycleDistanceKm,
@@ -36,7 +33,18 @@ export async function getStephDailyActivity(db: WifeDatabase, start: string, end
   return rows;
 }
 
-export async function getStephWorkouts(db: WifeDatabase, start: string, end: string): Promise<StephWorkout[]> {
+interface StephWorkoutRow extends StephWorkout {
+  /** UTC date of the start; null when SQLite cannot parse the start time. */
+  day: string | null;
+  weekStart: string;
+}
+
+/**
+ * Workouts whose start time or its UTC date is between two days, newest first. The two differ for a start time with an
+ * offset, or in the last second of the end day.
+ */
+export async function getStephWorkouts(db: WifeDatabase, start: string, end: string): Promise<StephWorkoutRow[]> {
+  const day = sql<string | null>`date(${workouts.startTime})`;
   const rows = await db
     .select({
       workoutType: workouts.workoutType,
@@ -47,9 +55,11 @@ export async function getStephWorkouts(db: WifeDatabase, start: string, end: str
       activeCalories: workouts.activeCalories,
       avgHeartRate: workouts.avgHeartRate,
       maxHeartRate: workouts.maxHeartRate,
+      day,
+      weekStart: sql<string>`date(${workouts.startTime}, 'weekday 1', '-7 days')`,
     })
     .from(workouts)
-    .where(and(gte(workouts.startTime, start), lte(workouts.startTime, end)))
+    .where(or(between(workouts.startTime, start, `${end}T23:59:59`), between(day, start, end)))
     .orderBy(desc(workouts.startTime));
   return rows;
 }
@@ -86,6 +96,9 @@ export async function getStephSleep(db: WifeDatabase, start: string, end: string
   return rows;
 }
 
+// Every type `vitalSchema` accepts. Naming them lets SQLite search the (type, date) index instead of scanning the table.
+const VITAL_TYPES = ['vo2max', 'respiratory_rate', 'spo2'];
+
 export async function getStephVitals(db: WifeDatabase, start: string, end: string): Promise<StephVital[]> {
   const rows = await db
     .select({
@@ -94,113 +107,73 @@ export async function getStephVitals(db: WifeDatabase, start: string, end: strin
       value: vitals.value,
     })
     .from(vitals)
-    .where(and(gte(vitals.date, start), lte(vitals.date, end)))
-    .orderBy(vitals.date);
+    .where(and(inArray(vitals.type, VITAL_TYPES), gte(vitals.date, start), lte(vitals.date, end)))
+    .orderBy(vitals.date, vitals.id);
   return rows;
 }
 
-export async function getStephActivityStats(db: WifeDatabase, start: string, end: string): Promise<StephActivityStats> {
-  const [agg] = await db
-    .select({
-      totalCalories: sql<number>`coalesce(sum(${dailyActivity.activeCalories}), 0)`,
-      totalExercise: sql<number>`coalesce(sum(
-        coalesce(${dailyActivity.exerciseMinutes},
-          (SELECT cast(round(sum(w.duration_seconds) / 60.0) as integer) FROM workouts w WHERE date(w.start_time) = ${dailyActivity.date})
-        )
-      ), 0)`,
-      totalSteps: sql<number>`coalesce(sum(${dailyActivity.steps}), 0)`,
-      days: count(),
-    })
-    .from(dailyActivity)
-    .where(and(gte(dailyActivity.date, start), lte(dailyActivity.date, end)));
+function roundedAverage(values: (number | null)[]): number {
+  return Math.round(sum(values) / (values.filter(v => v !== null).length || 1));
+}
 
-  const days = agg?.days ?? 0;
+function roundedKm(rows: StephWorkout[]): number {
+  return Math.round(sum(rows.map(w => w.distanceKm)) * 100) / 100;
+}
+
+/** Days without exercise minutes get the length of that day's workouts. */
+export function fillExerciseMinutes(days: StephActivityDay[], rows: StephWorkoutRow[]): StephActivityDay[] {
+  const byDay = Map.groupBy(rows.filter(w => w.durationSeconds !== null), w => w.day);
+  return days.map(d => {
+    const timed = byDay.get(d.date);
+    const minutes = timed ? Math.round(sum(timed.map(w => w.durationSeconds)) / 60) : null;
+    return { ...d, exerciseMinutes: d.exerciseMinutes ?? minutes };
+  });
+}
+
+export function computeStephActivityStats(days: StephActivityDay[]): StephActivityStats {
   return {
-    avgCalories: days > 0 ? Math.round((agg?.totalCalories ?? 0) / days) : 0,
-    totalExercise: agg?.totalExercise ?? 0,
-    totalSteps: agg?.totalSteps ?? 0,
-    days,
+    avgCalories: days.length > 0 ? Math.round(sum(days.map(d => d.activeCalories)) / days.length) : 0,
+    totalExercise: sum(days.map(d => d.exerciseMinutes)),
+    totalSteps: sum(days.map(d => d.steps)),
+    days: days.length,
   };
 }
 
-export async function getStephWorkoutStats(db: WifeDatabase, start: string, end: string): Promise<StephWorkoutStats> {
-  const [agg] = await db
-    .select({
-      count: count(),
-      totalDistanceKm: sql<number>`coalesce(sum(${workouts.distanceKm}), 0)`,
-      avgHR: sql<number>`coalesce(avg(${workouts.avgHeartRate}), 0)`,
-      totalDurationSeconds: sql<number>`coalesce(sum(${workouts.durationSeconds}), 0)`,
-    })
-    .from(workouts)
-    .where(and(gte(workouts.startTime, start), lte(workouts.startTime, end)));
-
+export function computeStephWorkoutStats(rows: StephWorkout[]): StephWorkoutStats {
   return {
-    count: agg?.count ?? 0,
-    totalDistanceKm: Math.round((agg?.totalDistanceKm ?? 0) * 100) / 100,
-    avgHR: Math.round(agg?.avgHR ?? 0),
-    totalDurationSeconds: agg?.totalDurationSeconds ?? 0,
+    count: rows.length,
+    totalDistanceKm: roundedKm(rows),
+    avgHR: roundedAverage(rows.map(w => w.avgHeartRate)),
+    totalDurationSeconds: sum(rows.map(w => w.durationSeconds)),
   };
 }
 
-export async function getStephSleepStats(db: WifeDatabase, start: string, end: string): Promise<StephSleepStats> {
-  const [agg] = await db
-    .select({
-      avgTotalMinutes: sql<number>`coalesce(avg(${sleepSessions.totalMinutes}), 0)`,
-      avgRemMinutes: sql<number>`coalesce(avg(${sleepSessions.remMinutes}), 0)`,
-      avgDeepMinutes: sql<number>`coalesce(avg(${sleepSessions.deepMinutes}), 0)`,
-      avgCoreMinutes: sql<number>`coalesce(avg(${sleepSessions.coreMinutes}), 0)`,
-      avgAwakeMinutes: sql<number>`coalesce(avg(${sleepSessions.awakeMinutes}), 0)`,
-      nights: count(),
-    })
-    .from(sleepSessions)
-    .where(and(gte(sleepSessions.date, start), lte(sleepSessions.date, end)));
-
+export function computeStephSleepStats(nights: StephSleepSession[]): StephSleepStats {
   return {
-    avgTotalMinutes: Math.round(agg?.avgTotalMinutes ?? 0),
-    avgRemMinutes: Math.round(agg?.avgRemMinutes ?? 0),
-    avgDeepMinutes: Math.round(agg?.avgDeepMinutes ?? 0),
-    avgCoreMinutes: Math.round(agg?.avgCoreMinutes ?? 0),
-    avgAwakeMinutes: Math.round(agg?.avgAwakeMinutes ?? 0),
-    nights: agg?.nights ?? 0,
+    avgTotalMinutes: roundedAverage(nights.map(n => n.totalMinutes)),
+    avgRemMinutes: roundedAverage(nights.map(n => n.remMinutes)),
+    avgDeepMinutes: roundedAverage(nights.map(n => n.deepMinutes)),
+    avgCoreMinutes: roundedAverage(nights.map(n => n.coreMinutes)),
+    avgAwakeMinutes: roundedAverage(nights.map(n => n.awakeMinutes)),
+    nights: nights.length,
   };
 }
 
-export async function getStephWeeklyWorkoutVolume(db: WifeDatabase, start: string, end: string): Promise<WeeklyWorkoutVolume[]> {
-  const rows = await db
-    .select({
-      weekStart: sql<string>`date(${workouts.startTime}, 'weekday 1', '-7 days')`.as('week_start'),
-      totalDistanceKm: sql<number>`coalesce(sum(${workouts.distanceKm}), 0)`,
-      count: count(),
-    })
-    .from(workouts)
-    .where(and(gte(workouts.startTime, start), lte(workouts.startTime, end)))
-    .groupBy(sql`date(${workouts.startTime}, 'weekday 1', '-7 days')`)
-    .orderBy(sql`week_start`);
-
-  return rows.map((r) => ({
-    weekStart: r.weekStart,
-    totalDistanceKm: Math.round(r.totalDistanceKm * 100) / 100,
-    count: r.count,
-  }));
+export function computeStephWeeklyVolume(rows: StephWorkoutRow[]): WeeklyWorkoutVolume[] {
+  return [...Map.groupBy(rows, w => w.weekStart)]
+    .sort(([a], [b]) => ((a ?? '') < (b ?? '') ? -1 : 1)) // an unreadable start time has no week and sorts first
+    .map(([weekStart, group]) => ({ weekStart, totalDistanceKm: roundedKm(group), count: group.length }));
 }
 
-export async function getStephWorkoutTypeBreakdown(db: WifeDatabase, start: string, end: string): Promise<WorkoutTypeBreakdown[]> {
-  const rows = await db
-    .select({
-      type: workouts.workoutType,
-      totalDurationSeconds: sql<number>`coalesce(sum(${workouts.durationSeconds}), 0)`,
-      count: count(),
-    })
-    .from(workouts)
-    .where(and(gte(workouts.startTime, start), lte(workouts.startTime, end)))
-    .groupBy(workouts.workoutType)
-    .orderBy(desc(sql`sum(${workouts.durationSeconds})`));
-
-  return rows.map((r) => ({
-    type: r.type,
-    totalDurationSeconds: r.totalDurationSeconds,
-    count: r.count,
-  }));
+/** Longest total first, then by name. */
+export function computeStephTypeBreakdown(rows: StephWorkout[]): WorkoutTypeBreakdown[] {
+  return [...Map.groupBy(rows, w => w.workoutType)]
+    .map(([type, group]) => ({
+      type,
+      totalDurationSeconds: sum(group.map(w => w.durationSeconds)),
+      count: group.length,
+    }))
+    .sort((a, b) => b.totalDurationSeconds - a.totalDurationSeconds || (a.type < b.type ? -1 : 1));
 }
 
 const STEPH_MAX_HR = 185;

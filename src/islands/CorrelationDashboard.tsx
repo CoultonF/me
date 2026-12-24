@@ -1,7 +1,5 @@
 import { useState, useEffect } from 'react';
-import type { GlucoseAPIResponse } from '../lib/types/glucose';
-import type { ActivityAPIResponse } from '../lib/types/activity';
-import type { InsulinAPIResponse } from '../lib/types/insulin';
+import type { OverviewAPIResponse } from '../lib/types/overview';
 import type { MergedDay } from './correlation/types';
 import CorrelationStats from './correlation/CorrelationStats';
 import BlendedCalendar from './correlation/BlendedCalendar';
@@ -10,11 +8,7 @@ import ErrorBoundary from './shared/ErrorBoundary';
 import { CardsSkeleton, ChartSkeleton } from './shared/DashboardSkeleton';
 import { localDateStr, utcToLocalDate } from './shared/dates';
 
-function mergeDays(
-  glucose: GlucoseAPIResponse | null,
-  activity: ActivityAPIResponse | null,
-  insulin: InsulinAPIResponse | null,
-): MergedDay[] {
+function mergeDays(overview: OverviewAPIResponse | null): MergedDay[] {
   const map = new Map<string, MergedDay>();
 
   // Initialize 365 days
@@ -37,26 +31,23 @@ function mergeDays(
     });
   }
 
-  // Merge glucose TIR
-  if (glucose?.dailyTIR) {
-    for (const tir of glucose.dailyTIR) {
+  if (overview) {
+    for (const tir of overview.dailyTIR) {
       const entry = map.get(tir.date);
       if (entry) {
         entry.tirPercent = tir.tirPercent;
         entry.glucoseReadingCount = tir.count;
       }
     }
-  }
 
-  // Merge activity — exercise from daily summaries, workouts for details
-  if (activity) {
-    for (const ds of activity.dailySummaries) {
+    // Exercise from daily summaries, workouts for details
+    for (const ds of overview.dailySummaries) {
       const entry = map.get(ds.date);
       if (entry) {
         entry.exerciseMinutes = ds.exerciseMinutes ?? 0;
       }
     }
-    for (const w of activity.workouts) {
+    for (const w of overview.workouts) {
       const key = utcToLocalDate(w.startTime);
       const entry = map.get(key);
       if (entry) {
@@ -67,11 +58,8 @@ function mergeDays(
         }
       }
     }
-  }
 
-  // Merge insulin
-  if (insulin) {
-    for (const dt of insulin.dailyTotals) {
+    for (const dt of overview.dailyInsulin) {
       const entry = map.get(dt.date);
       if (entry) {
         entry.insulinTotal = dt.bolusTotal + dt.basalTotal;
@@ -89,22 +77,13 @@ export default function CorrelationDashboard() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const glucoseP = fetch('/api/health/glucose?range=365d')
-      .then((r) => r.json() as Promise<GlucoseAPIResponse>)
-      .catch(() => null);
-
-    const activityP = fetch('/api/health/activity?range=365d')
-      .then((r) => r.json() as Promise<ActivityAPIResponse>)
-      .catch(() => null);
-
-    const insulinP = fetch('/api/health/insulin?range=365d')
-      .then((r) => r.json() as Promise<InsulinAPIResponse>)
-      .catch(() => null);
-
-    Promise.all([glucoseP, activityP, insulinP]).then(([g, a, i]) => {
-      setDays(mergeDays(g, a, i));
-      setLoading(false);
-    });
+    fetch('/api/health/overview')
+      .then((r) => r.json() as Promise<OverviewAPIResponse>)
+      .catch(() => null)
+      .then((overview) => {
+        setDays(mergeDays(overview));
+        setLoading(false);
+      });
   }, []);
 
   return (

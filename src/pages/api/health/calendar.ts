@@ -1,86 +1,57 @@
-import type { APIRoute } from 'astro';
-import { getCloudflareEnv } from '@/lib/env';
-import { createDb } from '@/lib/db/client';
-import {
-  getGlucoseRangeDownsampled,
-  getGlucoseDailyTIR,
-  getActivityRange,
-  getWorkouts,
-  getInsulinDailyTotals,
-} from '@/lib/db/queries';
+import { and, desc, gte, lte } from 'drizzle-orm';
+import { cachedRoute } from '@/lib/api';
+import { getGlucoseDays, getInsulinDays, toDailyInsulin, toDailyTIR, toReadings } from '@/lib/db/rollups';
+import { activitySummaries, runningSessions } from '@/lib/db/schema';
 import type { CalendarAPIResponse } from '@/lib/types/calendar';
 
-const emptyResponse = (month: string): CalendarAPIResponse => ({
-  month,
-  glucoseReadings: [],
-  dailyTIR: [],
-  dailySummaries: [],
-  workouts: [],
-  dailyInsulin: [],
-});
+export const GET = cachedRoute<{ month: string }, CalendarAPIResponse>({
+  params: (query, now) => {
+    const month = query.get('month') ?? '';
+    // The page asks for the visitor's local month, which can be one ahead of UTC
+    const nextMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1)).toISOString().slice(0, 7);
+    const known = /^\d{4}-(0[1-9]|1[0-2])$/.test(month) && month >= '2000-01' && month <= nextMonth;
+    return { month: known ? month : now.toISOString().slice(0, 7) };
+  },
+  empty: ({ month }) => ({
+    month,
+    glucoseReadings: [],
+    dailyTIR: [],
+    dailySummaries: [],
+    workouts: [],
+    dailyInsulin: [],
+  }),
+  load: async (db, { month }) => {
+    const firstDay = `${month}-01`;
+    const nextMonth = new Date(firstDay);
+    nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1);
+    const lastMoment = new Date(nextMonth.getTime() - 1).toISOString();
+    const lastDay = lastMoment.slice(0, 10);
 
-export const GET: APIRoute = async ({ url }) => {
-  const monthParam = url.searchParams.get('month');
-  const now = new Date();
-  const month = monthParam && /^\d{4}-\d{2}$/.test(monthParam)
-    ? monthParam
-    : `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const { date, exerciseMinutes, activeCalories, steps } = activitySummaries;
+    const { startTime, distanceKm, durationSeconds, avgHeartRate, activityName } = runningSessions;
 
-  try {
-    const cfEnv = await getCloudflareEnv();
-    if (!cfEnv) {
-      return new Response(JSON.stringify(emptyResponse(month)), {
-        headers: { 'Content-Type': 'application/json' },
-      });
-    }
+    const [glucoseDays, insulinDays, dailySummaries, workouts] = await Promise.all([
+      getGlucoseDays(db, firstDay, lastDay, 'every3rd'),
+      getInsulinDays(db, firstDay, lastDay),
+      db
+        .select({ date, exerciseMinutes, activeCalories, steps })
+        .from(activitySummaries)
+        .where(and(gte(date, firstDay), lte(date, lastDay)))
+        .orderBy(date),
+      db
+        .select({ startTime, distanceKm, durationSeconds, avgHeartRate, activityName })
+        .from(runningSessions)
+        .where(and(gte(startTime, `${firstDay}T00:00:00.000Z`), lte(startTime, lastMoment)))
+        .orderBy(desc(startTime)),
+    ]);
 
-    const db = createDb(cfEnv.DB);
-
-    const [year, mon] = month.split('-').map(Number) as [number, number];
-    const startDate = `${month}-01T00:00:00.000Z`;
-    const lastDay = new Date(year, mon, 0).getDate();
-    const endDate = `${month}-${String(lastDay).padStart(2, '0')}T23:59:59.999Z`;
-
-    const [glucoseReadings, dailyTIR, activityRows, workoutRows, dailyInsulin] =
-      await Promise.all([
-        getGlucoseRangeDownsampled(db, startDate, endDate, 3),
-        getGlucoseDailyTIR(db, startDate, endDate),
-        getActivityRange(db, startDate, endDate),
-        getWorkouts(db, startDate, endDate),
-        getInsulinDailyTotals(db, startDate, endDate),
-      ]);
-
-    const body: CalendarAPIResponse = {
+    return {
       month,
-      glucoseReadings: glucoseReadings.map((r) => ({
-        timestamp: r.timestamp,
-        value: r.value,
-      })),
-      dailyTIR,
-      dailySummaries: activityRows.map((a) => ({
-        date: a.date,
-        exerciseMinutes: a.exerciseMinutes,
-        activeCalories: a.activeCalories,
-        steps: a.steps,
-      })),
-      workouts: workoutRows.map((w) => ({
-        startTime: w.startTime,
-        distanceKm: w.distanceKm,
-        durationSeconds: w.durationSeconds,
-        avgHeartRate: w.avgHeartRate,
-        activityName: w.activityName,
-      })),
-      dailyInsulin,
+      glucoseReadings: toReadings(glucoseDays).map(({ timestamp, value }) => ({ timestamp, value })),
+      dailyTIR: toDailyTIR(glucoseDays),
+      dailySummaries,
+      workouts,
+      dailyInsulin: toDailyInsulin(insulinDays),
     };
-
-    return new Response(JSON.stringify(body), {
-      headers: { 'Content-Type': 'application/json' },
-    });
-  } catch (e) {
-    console.error('[api/health/calendar]', e);
-    return new Response(JSON.stringify(emptyResponse(month)), {
-      status: 500,
-      headers: { 'Content-Type': 'application/json' },
-    });
-  }
-};
+  },
+});

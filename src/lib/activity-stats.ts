@@ -1,4 +1,5 @@
 import type { getActivityRange, getActivitySessions } from '@/lib/db/queries';
+import { sum } from '@/lib/sum';
 import type { ActivityAPIResponse, HRZoneDistribution, WeeklyDistance } from '@/lib/types/activity';
 
 type Session = Awaited<ReturnType<typeof getActivitySessions>>[number];
@@ -7,19 +8,6 @@ type Summary = Awaited<ReturnType<typeof getActivityRange>>[number];
 const MAX_HR = 190;
 
 const round = (value: number, digits: number) => Math.round(value * 10 ** digits) / 10 ** digits;
-
-/** Adds like SQLite's `sum()`, error compensation included: a plain loop can round the second decimal differently. */
-function sum(values: (number | null)[]): number {
-  let total = 0;
-  let lost = 0;
-  for (const value of values) {
-    if (value === null) continue;
-    const next = total + value;
-    lost += Math.abs(total) > Math.abs(value) ? total - next + value : value - next + total;
-    total = next;
-  }
-  return total + lost;
-}
 
 function computeHRZones(sessions: Session[]): HRZoneDistribution {
   const zones = { zone1: 0, zone2: 0, zone3: 0, zone4: 0, zone5: 0 };

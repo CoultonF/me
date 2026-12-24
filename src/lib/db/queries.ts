@@ -1,118 +1,25 @@
-import { desc, asc, and, gte, lt, lte, eq, sql, count, min } from 'drizzle-orm';
+import { desc, asc, and, gte, lt, lte, eq, sql } from 'drizzle-orm';
+import { sum } from '../sum';
 import type { Database } from './client';
 import { glucoseReadings, insulinDoses, runningSessions, activitySummaries, races, raceResults, githubContributions, githubRepos, githubEvents, githubLanguages, claudeCodeDaily, claudeCodeModels, trainingPlan, gifts, rehabLog, hydrationLog, settings } from './schema';
 
+const glucoseReading = {
+  timestamp: glucoseReadings.timestamp,
+  value: glucoseReadings.value,
+  trend: glucoseReadings.trend,
+};
+
 export async function getLatestGlucose(db: Database) {
-  const rows = await db
-    .select({
-      id: glucoseReadings.id,
-      timestamp: glucoseReadings.timestamp,
-      value: glucoseReadings.value,
-      trend: glucoseReadings.trend,
-      source: glucoseReadings.source,
-    })
-    .from(glucoseReadings)
-    .orderBy(desc(glucoseReadings.timestamp))
-    .limit(1);
+  const rows = await db.select(glucoseReading).from(glucoseReadings).orderBy(desc(glucoseReadings.timestamp)).limit(1);
   return rows[0] ?? null;
 }
 
-export async function getGlucoseRange(db: Database, startDate: string, endDate: string) {
+export async function getGlucoseSince(db: Database, startDate: string) {
   return db
-    .select({
-      id: glucoseReadings.id,
-      timestamp: glucoseReadings.timestamp,
-      value: glucoseReadings.value,
-      trend: glucoseReadings.trend,
-    })
+    .select(glucoseReading)
     .from(glucoseReadings)
-    .where(and(gte(glucoseReadings.timestamp, startDate), lte(glucoseReadings.timestamp, endDate)))
+    .where(gte(glucoseReadings.timestamp, startDate))
     .orderBy(glucoseReadings.timestamp);
-}
-
-export async function getGlucoseStats(db: Database, startDate: string, endDate: string) {
-  const range = and(gte(glucoseReadings.timestamp, startDate), lte(glucoseReadings.timestamp, endDate));
-
-  const [agg] = await db
-    .select({
-      min: sql<number>`min(${glucoseReadings.value})`,
-      max: sql<number>`max(${glucoseReadings.value})`,
-      avg: sql<number>`avg(${glucoseReadings.value})`,
-      count: count(),
-    })
-    .from(glucoseReadings)
-    .where(range);
-
-  if (!agg || agg.count === 0) {
-    return { min: 0, max: 0, avg: 0, count: 0, timeInRange: { low: 0, normal: 0, high: 0, veryHigh: 0 } };
-  }
-
-  const [tir] = await db
-    .select({
-      low: sql<number>`sum(case when ${glucoseReadings.value} < 3.9 then 1 else 0 end)`,
-      normal: sql<number>`sum(case when ${glucoseReadings.value} >= 3.9 and ${glucoseReadings.value} <= 10.0 then 1 else 0 end)`,
-      high: sql<number>`sum(case when ${glucoseReadings.value} > 10.0 and ${glucoseReadings.value} <= 13.9 then 1 else 0 end)`,
-      veryHigh: sql<number>`sum(case when ${glucoseReadings.value} > 13.9 then 1 else 0 end)`,
-    })
-    .from(glucoseReadings)
-    .where(range);
-
-  const total = agg.count;
-  return {
-    min: Math.round(agg.min * 10) / 10,
-    max: Math.round(agg.max * 10) / 10,
-    avg: Math.round(agg.avg * 10) / 10,
-    count: total,
-    timeInRange: {
-      low: Math.round(((tir?.low ?? 0) / total) * 100),
-      normal: Math.round(((tir?.normal ?? 0) / total) * 100),
-      high: Math.round(((tir?.high ?? 0) / total) * 100),
-      veryHigh: Math.round(((tir?.veryHigh ?? 0) / total) * 100),
-    },
-  };
-}
-
-export async function getGlucoseRangeDownsampled(db: Database, startDate: string, endDate: string, sampleEvery: number) {
-  return db
-    .select({
-      timestamp: glucoseReadings.timestamp,
-      value: glucoseReadings.value,
-      trend: glucoseReadings.trend,
-    })
-    .from(glucoseReadings)
-    .where(
-      and(
-        gte(glucoseReadings.timestamp, startDate),
-        lte(glucoseReadings.timestamp, endDate),
-        sql`rowid % ${sampleEvery} = 0`,
-      ),
-    )
-    .orderBy(glucoseReadings.timestamp);
-}
-
-export async function getGlucoseReadings(db: Database, limit = 288) {
-  return db
-    .select()
-    .from(glucoseReadings)
-    .orderBy(desc(glucoseReadings.timestamp))
-    .limit(limit);
-}
-
-export async function getLatestRun(db: Database) {
-  const rows = await db
-    .select()
-    .from(runningSessions)
-    .orderBy(desc(runningSessions.startTime))
-    .limit(1);
-  return rows[0] ?? null;
-}
-
-export async function getRecentActivity(db: Database, days = 7) {
-  return db
-    .select()
-    .from(activitySummaries)
-    .orderBy(desc(activitySummaries.date))
-    .limit(days);
 }
 
 // ── Insulin queries ──
@@ -131,108 +38,9 @@ export async function getInsulinRange(db: Database, startDate: string, endDate: 
     .orderBy(insulinDoses.timestamp);
 }
 
-export async function getInsulinDailyTotals(db: Database, startDate: string, endDate: string) {
-  const range = and(gte(insulinDoses.timestamp, startDate), lte(insulinDoses.timestamp, endDate));
-
-  const rows = await db
-    .select({
-      date: sql<string>`date(${insulinDoses.timestamp})`.as('date'),
-      type: insulinDoses.type,
-      total: sql<number>`sum(case when ${insulinDoses.type} = 'bolus' then ${insulinDoses.units} else ${insulinDoses.units} * ${insulinDoses.duration} / 3600000.0 end)`.as('total'),
-    })
-    .from(insulinDoses)
-    .where(range)
-    .groupBy(sql`date(${insulinDoses.timestamp})`, insulinDoses.type);
-
-  // Pivot into { date, bolusTotal, basalTotal }
-  const byDate = new Map<string, { bolusTotal: number; basalTotal: number }>();
-  for (const row of rows) {
-    const existing = byDate.get(row.date) ?? { bolusTotal: 0, basalTotal: 0 };
-    if (row.type === 'bolus') {
-      existing.bolusTotal = Math.round((row.total ?? 0) * 10) / 10;
-    } else {
-      existing.basalTotal = Math.round((row.total ?? 0) * 10) / 10;
-    }
-    byDate.set(row.date, existing);
-  }
-
-  return Array.from(byDate.entries()).map(([date, totals]) => ({
-    date,
-    ...totals,
-  })).sort((a, b) => a.date.localeCompare(b.date));
-}
-
-export async function getInsulinStats(
-  db: Database,
-  startDate: string,
-  endDate: string,
-  precomputedDailyTotals?: Awaited<ReturnType<typeof getInsulinDailyTotals>>,
-) {
-  const dailyTotals = precomputedDailyTotals ?? await getInsulinDailyTotals(db, startDate, endDate);
-
-  if (dailyTotals.length === 0) {
-    return { totalBolus: 0, totalBasal: 0, total: 0, avgDailyTotal: 0, bolusPercent: 0, basalPercent: 0, bolusCount: 0, days: 0 };
-  }
-
-  const totalBolus = dailyTotals.reduce((s, d) => s + d.bolusTotal, 0);
-  const totalBasal = dailyTotals.reduce((s, d) => s + d.basalTotal, 0);
-  const total = totalBolus + totalBasal;
-  const days = dailyTotals.length;
-  const avgDailyTotal = Math.round((total / days) * 10) / 10;
-
-  // Count bolus events
-  const range = and(
-    gte(insulinDoses.timestamp, startDate),
-    lte(insulinDoses.timestamp, endDate),
-    eq(insulinDoses.type, 'bolus'),
-  );
-  const [countRow] = await db.select({ n: count() }).from(insulinDoses).where(range);
-
-  return {
-    totalBolus: Math.round(totalBolus * 10) / 10,
-    totalBasal: Math.round(totalBasal * 10) / 10,
-    total: Math.round(total * 10) / 10,
-    avgDailyTotal,
-    bolusPercent: total > 0 ? Math.round((totalBolus / total) * 100) : 0,
-    basalPercent: total > 0 ? Math.round((totalBasal / total) * 100) : 0,
-    bolusCount: countRow?.n ?? 0,
-    days,
-  };
-}
-
-export async function getLatestInsulin(db: Database) {
-  const rows = await db
-    .select({
-      timestamp: insulinDoses.timestamp,
-      units: insulinDoses.units,
-      type: insulinDoses.type,
-    })
-    .from(insulinDoses)
-    .where(eq(insulinDoses.type, 'bolus'))
-    .orderBy(desc(insulinDoses.timestamp))
-    .limit(1);
-  return rows[0] ?? null;
-}
-
 // ── Activity queries ──
 
-export async function getWorkouts(db: Database, startDate: string, endDate: string) {
-  return db
-    .select({
-      startTime: runningSessions.startTime,
-      distanceKm: runningSessions.distanceKm,
-      durationSeconds: runningSessions.durationSeconds,
-      avgPaceSecPerKm: runningSessions.avgPaceSecPerKm,
-      avgHeartRate: runningSessions.avgHeartRate,
-      activityName: runningSessions.activityName,
-      activeCalories: runningSessions.activeCalories,
-    })
-    .from(runningSessions)
-    .where(and(gte(runningSessions.startTime, startDate), lte(runningSessions.startTime, endDate)))
-    .orderBy(desc(runningSessions.startTime));
-}
-
-/** `getWorkouts` plus the elevation and SQLite week that the activity endpoint computes its totals from. */
+/** Workouts newest first, each with the SQLite week that the weekly distances are grouped by. */
 export async function getActivitySessions(db: Database, startDate: string, endDate: string) {
   return db
     .select({
@@ -259,51 +67,36 @@ export async function getActivityRange(db: Database, startDate: string, endDate:
     .orderBy(activitySummaries.date);
 }
 
-export async function getRunningStats(db: Database, startDate: string, endDate: string) {
-  const range = and(
-    gte(runningSessions.startTime, startDate),
-    lte(runningSessions.startTime, endDate),
-  );
-
+export async function getAvgPace(db: Database, startDate: string, endDate: string) {
   const [agg] = await db
     .select({
-      totalDistanceKm: sql<number>`coalesce(sum(${runningSessions.distanceKm}), 0)`,
-      totalDurationSeconds: sql<number>`coalesce(sum(${runningSessions.durationSeconds}), 0)`,
-      avgHeartRate: sql<number>`coalesce(avg(${runningSessions.avgHeartRate}), 0)`,
-      workoutCount: count(),
+      distanceKm: sql<number>`coalesce(sum(${runningSessions.distanceKm}), 0)`,
+      durationSeconds: sql<number>`coalesce(sum(${runningSessions.durationSeconds}), 0)`,
     })
     .from(runningSessions)
-    .where(range);
+    .where(and(gte(runningSessions.startTime, startDate), lte(runningSessions.startTime, endDate)));
 
-  const totalDist = agg?.totalDistanceKm ?? 0;
-  const totalDur = agg?.totalDurationSeconds ?? 0;
-
-  return {
-    totalDistanceKm: Math.round(totalDist * 100) / 100,
-    totalDurationSeconds: totalDur,
-    avgPaceSecPerKm: totalDist > 0 ? Math.round(totalDur / totalDist) : 0,
-    avgHeartRate: Math.round(agg?.avgHeartRate ?? 0),
-    workoutCount: agg?.workoutCount ?? 0,
-  };
+  return agg && agg.distanceKm > 0 ? Math.round(agg.durationSeconds / agg.distanceKm) : 0;
 }
 
-export async function getGlucoseDailyTIR(db: Database, startDate: string, endDate: string) {
-  const rows = await db
-    .select({
-      date: sql<string>`date(${glucoseReadings.timestamp})`.as('date'),
-      count: count(),
-      inRange: sql<number>`sum(case when ${glucoseReadings.value} >= 3.9 and ${glucoseReadings.value} <= 10.0 then 1 else 0 end)`,
-    })
-    .from(glucoseReadings)
-    .where(and(gte(glucoseReadings.timestamp, startDate), lte(glucoseReadings.timestamp, endDate)))
-    .groupBy(sql`date(${glucoseReadings.timestamp})`)
-    .orderBy(sql`date(${glucoseReadings.timestamp})`);
+/** Exercise minutes of the days from `firstDay` to `lastDay`, oldest first. */
+export function getExerciseDays(db: Database, firstDay: string, lastDay: string) {
+  const { date, exerciseMinutes } = activitySummaries;
+  return db
+    .select({ date, exerciseMinutes })
+    .from(activitySummaries)
+    .where(and(gte(date, firstDay), lte(date, lastDay)))
+    .orderBy(date);
+}
 
-  return rows.map((r) => ({
-    date: r.date,
-    tirPercent: Math.round(((r.inRange ?? 0) / r.count) * 100),
-    count: r.count,
-  }));
+/** Name and distance of the workouts started from `start` to `end`, newest first. */
+export function getWorkoutDistances(db: Database, start: string, end: string) {
+  const { startTime, distanceKm, activityName } = runningSessions;
+  return db
+    .select({ startTime, distanceKm, activityName })
+    .from(runningSessions)
+    .where(and(gte(startTime, start), lte(startTime, end)))
+    .orderBy(desc(startTime));
 }
 
 // ── Race queries ──
@@ -366,85 +159,6 @@ export async function getRacesWithResults(db: Database) {
         }
       : null,
   }));
-}
-
-export async function getTargetRace(db: Database) {
-  const rows = await db
-    .select({
-      id: races.id,
-      name: races.name,
-      date: races.date,
-      location: races.location,
-      distance: races.distance,
-      status: races.status,
-      resultsUrl: races.resultsUrl,
-    })
-    .from(races)
-    .where(eq(races.status, 'target'))
-    .orderBy(asc(races.date))
-    .limit(1);
-
-  return rows[0] ?? null;
-}
-
-export async function getRacesByStatus(db: Database, status: 'completed' | 'upcoming' | 'target') {
-  return db
-    .select()
-    .from(races)
-    .where(eq(races.status, status))
-    .orderBy(desc(races.date));
-}
-
-export async function getRaceStats(db: Database) {
-  // Total completed races
-  const [countRow] = await db
-    .select({ n: count() })
-    .from(races)
-    .where(eq(races.status, 'completed'));
-
-  const totalRaces = countRow?.n ?? 0;
-
-  // PBs per distance: find the fastest chip time per distance
-  // Using min on chip time string works because "0:47:41" < "0:52:00" lexicographically
-  // for same-length time strings (H:MM:SS format)
-  const pbRows = await db
-    .select({
-      distance: races.distance,
-      chipTime: min(raceResults.chipTime).as('best_chip_time'),
-    })
-    .from(races)
-    .innerJoin(raceResults, eq(races.id, raceResults.raceId))
-    .where(eq(races.status, 'completed'))
-    .groupBy(races.distance);
-
-  // For each PB, get the race name and date
-  const personalBests = [];
-  for (const pb of pbRows) {
-    if (!pb.chipTime) continue;
-    const [raceRow] = await db
-      .select({ name: races.name, date: races.date })
-      .from(races)
-      .innerJoin(raceResults, eq(races.id, raceResults.raceId))
-      .where(
-        and(
-          eq(races.distance, pb.distance),
-          eq(raceResults.chipTime, pb.chipTime),
-          eq(races.status, 'completed'),
-        ),
-      )
-      .limit(1);
-
-    if (raceRow) {
-      personalBests.push({
-        distance: pb.distance,
-        chipTime: pb.chipTime,
-        raceName: raceRow.name,
-        date: raceRow.date,
-      });
-    }
-  }
-
-  return { totalRaces, personalBests };
 }
 
 export async function insertRace(
@@ -544,36 +258,6 @@ export async function getGitHubContributions(db: Database, startDate: string, en
     .orderBy(githubContributions.date);
 }
 
-export async function getGitHubContributionStats(db: Database, startDate: string, endDate: string) {
-  const contributions = await getGitHubContributions(db, startDate, endDate);
-
-  const total = contributions.reduce((s, c) => s + c.count, 0);
-
-  // Calculate current streak (consecutive days with count > 0 ending today or yesterday)
-  let currentStreak = 0;
-  for (let i = contributions.length - 1; i >= 0; i--) {
-    if (contributions[i]!.count > 0) {
-      currentStreak++;
-    } else if (currentStreak > 0) {
-      break;
-    }
-  }
-
-  // Calculate longest streak
-  let longestStreak = 0;
-  let streak = 0;
-  for (const c of contributions) {
-    if (c.count > 0) {
-      streak++;
-      if (streak > longestStreak) longestStreak = streak;
-    } else {
-      streak = 0;
-    }
-  }
-
-  return { total, currentStreak, longestStreak };
-}
-
 export async function getGitHubRepos(db: Database, limit = 50) {
   return db
     .select({
@@ -596,21 +280,22 @@ export async function getGitHubRepos(db: Database, limit = 50) {
 
 export async function getGitHubLanguages(db: Database) {
   const rows = await db
-    .select({
-      language: githubLanguages.language,
-      totalBytes: sql<number>`sum(${githubLanguages.bytes})`.as('total_bytes'),
-    })
-    .from(githubLanguages)
-    .groupBy(githubLanguages.language)
-    .orderBy(desc(sql`total_bytes`));
+    .select({ language: githubLanguages.language, bytes: githubLanguages.bytes })
+    .from(githubLanguages);
 
-  const grandTotal = rows.reduce((s, r) => s + r.totalBytes, 0);
+  let grandTotal = 0;
+  const totals = new Map<string, number>();
+  for (const { language, bytes } of rows) {
+    grandTotal += bytes;
+    totals.set(language, (totals.get(language) ?? 0) + bytes);
+  }
 
-  return rows.map((r) => ({
-    language: r.language,
-    bytes: r.totalBytes,
-    percentage: grandTotal > 0 ? Math.round((r.totalBytes / grandTotal) * 1000) / 10 : 0,
-  }));
+  // Equal totals sort by name, Z to A, as SQLite did
+  return Array.from(totals, ([language, bytes]) => ({
+    language,
+    bytes,
+    percentage: grandTotal > 0 ? Math.round((bytes / grandTotal) * 1000) / 10 : 0,
+  })).sort((a, b) => b.bytes - a.bytes || (a.language < b.language ? 1 : -1));
 }
 
 export async function getGitHubEvents(db: Database, limit = 30) {
@@ -638,123 +323,30 @@ export async function getClaudeCodeDaily(db: Database, startDate: string, endDat
 }
 
 export async function getClaudeCodeByModel(db: Database, startDate: string, endDate: string) {
-  const range = and(gte(claudeCodeModels.date, startDate), lte(claudeCodeModels.date, endDate));
-
-  return db
+  const rows = await db
     .select({
       model: claudeCodeModels.model,
-      inputTokens: sql<number>`sum(${claudeCodeModels.inputTokens})`.as('input_tokens'),
-      outputTokens: sql<number>`sum(${claudeCodeModels.outputTokens})`.as('output_tokens'),
-      costCents: sql<number>`sum(${claudeCodeModels.costCents})`.as('cost_cents'),
+      inputTokens: claudeCodeModels.inputTokens,
+      outputTokens: claudeCodeModels.outputTokens,
+      costCents: claudeCodeModels.costCents,
     })
     .from(claudeCodeModels)
-    .where(range)
-    .groupBy(claudeCodeModels.model)
-    .orderBy(desc(sql`cost_cents`));
-}
+    .where(and(gte(claudeCodeModels.date, startDate), lte(claudeCodeModels.date, endDate)));
 
-export async function getClaudeCodeTotals(db: Database, startDate: string, endDate: string) {
-  const range = and(gte(claudeCodeDaily.date, startDate), lte(claudeCodeDaily.date, endDate));
-
-  const [agg] = await db
-    .select({
-      sessions: sql<number>`coalesce(sum(${claudeCodeDaily.sessions}), 0)`,
-      linesAdded: sql<number>`coalesce(sum(${claudeCodeDaily.linesAdded}), 0)`,
-      linesRemoved: sql<number>`coalesce(sum(${claudeCodeDaily.linesRemoved}), 0)`,
-      commits: sql<number>`coalesce(sum(${claudeCodeDaily.commits}), 0)`,
-      pullRequests: sql<number>`coalesce(sum(${claudeCodeDaily.pullRequests}), 0)`,
-      editAccepted: sql<number>`coalesce(sum(${claudeCodeDaily.editAccepted}), 0)`,
-      editRejected: sql<number>`coalesce(sum(${claudeCodeDaily.editRejected}), 0)`,
-      inputTokens: sql<number>`coalesce(sum(${claudeCodeDaily.inputTokens}), 0)`,
-      outputTokens: sql<number>`coalesce(sum(${claudeCodeDaily.outputTokens}), 0)`,
-      costCents: sql<number>`coalesce(sum(${claudeCodeDaily.costCents}), 0)`,
-      days: sql<number>`count(*)`,
-    })
-    .from(claudeCodeDaily)
-    .where(range);
-
-  return {
-    sessions: agg?.sessions ?? 0,
-    linesAdded: agg?.linesAdded ?? 0,
-    linesRemoved: agg?.linesRemoved ?? 0,
-    commits: agg?.commits ?? 0,
-    pullRequests: agg?.pullRequests ?? 0,
-    editAcceptRate: (agg?.editAccepted ?? 0) + (agg?.editRejected ?? 0) > 0
-      ? Math.round(((agg?.editAccepted ?? 0) / ((agg?.editAccepted ?? 0) + (agg?.editRejected ?? 0))) * 100)
-      : 0,
-    inputTokens: agg?.inputTokens ?? 0,
-    outputTokens: agg?.outputTokens ?? 0,
-    totalTokens: (agg?.inputTokens ?? 0) + (agg?.outputTokens ?? 0),
-    costCents: agg?.costCents ?? 0,
-    days: agg?.days ?? 0,
-  };
+  const models = [...Map.groupBy(rows, (row) => row.model)].map(([model, days]) => ({
+    model,
+    inputTokens: sum(days.map((day) => day.inputTokens)),
+    outputTokens: sum(days.map((day) => day.outputTokens)),
+    costCents: sum(days.map((day) => day.costCents)),
+  }));
+  // Equal costs sort by name, Z to A, as SQLite did
+  return models.sort((a, b) => b.costCents - a.costCents || (a.model < b.model ? 1 : -1));
 }
 
 // ── Training plan queries ──
 
-export async function getTrainingPlan(db: Database, startDate?: string, endDate?: string) {
-  const conditions = [];
-  if (startDate) conditions.push(gte(trainingPlan.date, startDate));
-  if (endDate) conditions.push(lte(trainingPlan.date, endDate));
-
-  return db
-    .select()
-    .from(trainingPlan)
-    .where(conditions.length > 0 ? and(...conditions) : undefined)
-    .orderBy(asc(trainingPlan.date));
-}
-
-export async function getTrainingPlanStats(db: Database) {
-  const today = new Date().toISOString().slice(0, 10);
-
-  const [agg] = await db
-    .select({
-      totalWorkouts: count(),
-      totalPlannedKm: sql<number>`coalesce(sum(${trainingPlan.distanceKm}), 0)`,
-      completedKm: sql<number>`coalesce(sum(case when ${trainingPlan.status} = 'completed' then ${trainingPlan.distanceKm} else 0 end), 0)`,
-      completedCount: sql<number>`sum(case when ${trainingPlan.status} = 'completed' then 1 else 0 end)`,
-      skippedCount: sql<number>`sum(case when ${trainingPlan.status} = 'skipped' then 1 else 0 end)`,
-      upcomingCount: sql<number>`sum(case when ${trainingPlan.date} >= ${today} and ${trainingPlan.status} = 'planned' then 1 else 0 end)`,
-      planStartDate: sql<string | null>`min(${trainingPlan.date})`,
-      planEndDate: sql<string | null>`max(${trainingPlan.date})`,
-    })
-    .from(trainingPlan);
-
-  // Next upcoming workout
-  const [nextWorkout] = await db
-    .select()
-    .from(trainingPlan)
-    .where(and(gte(trainingPlan.date, today), eq(trainingPlan.status, 'planned')))
-    .orderBy(asc(trainingPlan.date))
-    .limit(1);
-
-  // Weekly volume
-  const weeklyVolume = await db
-    .select({
-      weekStart: sql<string>`date(${trainingPlan.date}, 'weekday 1', '-7 days')`.as('week_start'),
-      distanceKm: sql<number>`coalesce(sum(${trainingPlan.distanceKm}), 0)`,
-      workoutCount: count(),
-    })
-    .from(trainingPlan)
-    .groupBy(sql`date(${trainingPlan.date}, 'weekday 1', '-7 days')`)
-    .orderBy(sql`week_start`);
-
-  return {
-    totalWorkouts: agg?.totalWorkouts ?? 0,
-    totalPlannedKm: Math.round((agg?.totalPlannedKm ?? 0) * 10) / 10,
-    completedKm: Math.round((agg?.completedKm ?? 0) * 10) / 10,
-    completedCount: agg?.completedCount ?? 0,
-    skippedCount: agg?.skippedCount ?? 0,
-    upcomingCount: agg?.upcomingCount ?? 0,
-    planStartDate: agg?.planStartDate ?? null,
-    planEndDate: agg?.planEndDate ?? null,
-    weeklyVolume: weeklyVolume.map((w) => ({
-      weekStart: w.weekStart,
-      distanceKm: Math.round(w.distanceKm * 10) / 10,
-      workoutCount: w.workoutCount,
-    })),
-    nextWorkout: nextWorkout ?? null,
-  };
+export async function getTrainingPlan(db: Database) {
+  return db.select().from(trainingPlan).orderBy(asc(trainingPlan.date));
 }
 
 // ── Gift queries ──

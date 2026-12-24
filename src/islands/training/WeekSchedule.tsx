@@ -1,12 +1,12 @@
 import { useState, useMemo } from 'react';
 import type { TrainingWorkout } from '../../lib/types/training';
-import type { Workout } from '../../lib/types/activity';
+import type { OverviewAPIResponse } from '../../lib/types/overview';
 import { getWorkoutColor } from './workoutTypeColors';
 import { localDateStr, utcToLocalDate } from '../shared/dates';
 
 interface Props {
   allWorkouts: TrainingWorkout[];
-  actualWorkouts: Workout[];
+  actualWorkouts: OverviewAPIResponse['workouts'];
   planStartDate: string | null;
   planEndDate: string | null;
 }
