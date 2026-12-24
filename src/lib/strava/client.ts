@@ -29,14 +29,10 @@ export async function saveRefreshToken(db: Database, token: string): Promise<voi
 
 export async function refreshAccessToken(
   db: Database,
+  refreshToken: string,
   clientId: string,
   clientSecret: string,
 ): Promise<string> {
-  const refreshToken = await getRefreshToken(db);
-  if (!refreshToken) {
-    throw new Error('No Strava refresh token found in settings');
-  }
-
   const res = await fetch(STRAVA_TOKEN_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -55,8 +51,10 @@ export async function refreshAccessToken(
 
   const data = await res.json() as { access_token: string; refresh_token: string };
 
-  // Strava rotates refresh tokens — persist the new one
-  await saveRefreshToken(db, data.refresh_token);
+  // Strava invalidates the old refresh token when it rotates, so persist the new one before doing anything else
+  if (data.refresh_token !== refreshToken) {
+    await saveRefreshToken(db, data.refresh_token);
+  }
 
   return data.access_token;
 }
