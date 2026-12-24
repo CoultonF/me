@@ -4,6 +4,7 @@ import { githubContributions, githubRepos, githubEvents, githubLanguages } from 
 import { fetchContributions, fetchRepos, fetchRepoLanguages, fetchEvents } from './client';
 import type { GitHubEvent, GitHubRepo } from './client';
 import { errorMessage } from '../errors';
+import { replaceIfChanged } from '../db/upsert';
 import type { Database } from '../db/client';
 
 interface GitHubSyncEnv {
@@ -98,24 +99,7 @@ function upsertRepos(db: Database, repos: GitHubRepo[]) {
           pushedAt: r.pushed_at,
         })),
       )
-      .onConflictDoUpdate({
-        target: githubRepos.fullName,
-        set: {
-          description: sql`excluded.description`,
-          url: sql`excluded.url`,
-          language: sql`excluded.language`,
-          stars: sql`excluded.stars`,
-          forks: sql`excluded.forks`,
-          isArchived: sql`excluded.is_archived`,
-          isFork: sql`excluded.is_fork`,
-          updatedAt: sql`excluded.updated_at`,
-          pushedAt: sql`excluded.pushed_at`,
-        },
-        setWhere: sql`(${githubRepos.description}, ${githubRepos.url}, ${githubRepos.language}, ${githubRepos.stars},
-          ${githubRepos.forks}, ${githubRepos.isArchived}, ${githubRepos.isFork}, ${githubRepos.updatedAt},
-          ${githubRepos.pushedAt}) IS NOT (excluded.description, excluded.url, excluded.language, excluded.stars,
-          excluded.forks, excluded.is_archived, excluded.is_fork, excluded.updated_at, excluded.pushed_at)`,
-      }),
+      .onConflictDoUpdate(replaceIfChanged(githubRepos, githubRepos.fullName)),
   );
 }
 
@@ -133,11 +117,7 @@ function replaceLanguages(db: Database, repoName: string, languages: Record<stri
       db
         .insert(githubLanguages)
         .values(rows.map(([language, bytes]) => ({ repoName, language, bytes })))
-        .onConflictDoUpdate({
-          target: [storedRepo, storedLanguage],
-          set: { bytes: sql`excluded.bytes` },
-          setWhere: sql`${githubLanguages.bytes} IS NOT excluded.bytes`,
-        }),
+        .onConflictDoUpdate(replaceIfChanged(githubLanguages, storedRepo, storedLanguage)),
     ),
   ];
 }

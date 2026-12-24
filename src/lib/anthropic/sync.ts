@@ -1,5 +1,5 @@
-import { sql } from 'drizzle-orm';
 import { claudeCodeDaily, claudeCodeModels } from '../db/schema';
+import { replaceIfChanged } from '../db/upsert';
 import { fetchClaudeCodeDay } from './client';
 import type { ClaudeCodeRecord } from './client';
 import { errorMessage } from '../errors';
@@ -87,34 +87,7 @@ export async function syncClaudeUsage(db: Database, env: AnthropicSyncEnv): Prom
       const upsertDaily = db
         .insert(claudeCodeDaily)
         .values({ date, ...daily })
-        .onConflictDoUpdate({
-          target: claudeCodeDaily.date,
-          set: {
-            sessions: sql`excluded.sessions`,
-            linesAdded: sql`excluded.lines_added`,
-            linesRemoved: sql`excluded.lines_removed`,
-            commits: sql`excluded.commits`,
-            pullRequests: sql`excluded.pull_requests`,
-            editAccepted: sql`excluded.edit_accepted`,
-            editRejected: sql`excluded.edit_rejected`,
-            writeAccepted: sql`excluded.write_accepted`,
-            writeRejected: sql`excluded.write_rejected`,
-            inputTokens: sql`excluded.input_tokens`,
-            outputTokens: sql`excluded.output_tokens`,
-            cacheReadTokens: sql`excluded.cache_read_tokens`,
-            cacheCreationTokens: sql`excluded.cache_creation_tokens`,
-            costCents: sql`excluded.cost_cents`,
-          },
-          setWhere: sql`(${claudeCodeDaily.sessions}, ${claudeCodeDaily.linesAdded}, ${claudeCodeDaily.linesRemoved},
-            ${claudeCodeDaily.commits}, ${claudeCodeDaily.pullRequests}, ${claudeCodeDaily.editAccepted},
-            ${claudeCodeDaily.editRejected}, ${claudeCodeDaily.writeAccepted}, ${claudeCodeDaily.writeRejected},
-            ${claudeCodeDaily.inputTokens}, ${claudeCodeDaily.outputTokens}, ${claudeCodeDaily.cacheReadTokens},
-            ${claudeCodeDaily.cacheCreationTokens}, ${claudeCodeDaily.costCents})
-            IS NOT (excluded.sessions, excluded.lines_added, excluded.lines_removed, excluded.commits,
-            excluded.pull_requests, excluded.edit_accepted, excluded.edit_rejected, excluded.write_accepted,
-            excluded.write_rejected, excluded.input_tokens, excluded.output_tokens, excluded.cache_read_tokens,
-            excluded.cache_creation_tokens, excluded.cost_cents)`,
-        });
+        .onConflictDoUpdate(replaceIfChanged(claudeCodeDaily, claudeCodeDaily.date));
 
       const upsertModels = Array.from(models, ([model, m]) =>
         db
@@ -128,21 +101,7 @@ export async function syncClaudeUsage(db: Database, env: AnthropicSyncEnv): Prom
             cacheCreationTokens: m.cacheCreation,
             costCents: m.cost,
           })
-          .onConflictDoUpdate({
-            target: [claudeCodeModels.date, claudeCodeModels.model],
-            set: {
-              inputTokens: sql`excluded.input_tokens`,
-              outputTokens: sql`excluded.output_tokens`,
-              cacheReadTokens: sql`excluded.cache_read_tokens`,
-              cacheCreationTokens: sql`excluded.cache_creation_tokens`,
-              costCents: sql`excluded.cost_cents`,
-            },
-            setWhere: sql`(${claudeCodeModels.inputTokens}, ${claudeCodeModels.outputTokens},
-              ${claudeCodeModels.cacheReadTokens}, ${claudeCodeModels.cacheCreationTokens},
-              ${claudeCodeModels.costCents})
-              IS NOT (excluded.input_tokens, excluded.output_tokens, excluded.cache_read_tokens,
-              excluded.cache_creation_tokens, excluded.cost_cents)`,
-          }),
+          .onConflictDoUpdate(replaceIfChanged(claudeCodeModels, claudeCodeModels.date, claudeCodeModels.model)),
       );
 
       await db.batch([upsertDaily, ...upsertModels]);

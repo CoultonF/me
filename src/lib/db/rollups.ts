@@ -1,7 +1,7 @@
 import { and, count, gte, lt, max, min, sql } from 'drizzle-orm';
 import type { Database } from './client';
 import { glucoseDaily, glucoseReadings, insulinDaily, insulinDoses } from './schema';
-import { dataDiffers, incoming } from './upsert';
+import { replaceIfChanged } from './upsert';
 
 // Daily totals of the raw tables, so long ranges read one row per day. The raw rows stay the source of truth:
 // whatever inserts them must refresh the days it touched. migrations/0009_daily_rollups.sql holds the same sums.
@@ -59,11 +59,7 @@ export async function refreshGlucoseDays(db: Database, days: string[]): Promise<
           .where(and(gte(timestamp, day), lt(timestamp, dayAfter(day))))
           .groupBy(sql`1`),
       )
-      .onConflictDoUpdate({
-        target: glucoseDaily.date,
-        set: incoming(glucoseDaily),
-        setWhere: dataDiffers(glucoseDaily),
-      });
+      .onConflictDoUpdate(replaceIfChanged(glucoseDaily, glucoseDaily.date));
   }
 }
 
@@ -79,10 +75,6 @@ export async function refreshInsulinDays(db: Database, days: string[]): Promise<
           .where(and(gte(insulinDoses.timestamp, day), lt(insulinDoses.timestamp, dayAfter(day))))
           .groupBy(sql`1`),
       )
-      .onConflictDoUpdate({
-        target: insulinDaily.date,
-        set: incoming(insulinDaily),
-        setWhere: dataDiffers(insulinDaily),
-      });
+      .onConflictDoUpdate(replaceIfChanged(insulinDaily, insulinDaily.date));
   }
 }
