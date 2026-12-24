@@ -1,4 +1,5 @@
-import { desc, and, or, between, gte, inArray, lte, sql } from 'drizzle-orm';
+import { desc, and, gte, inArray, lt, lte, sql } from 'drizzle-orm';
+import { addDays } from '../dates';
 import { sum } from '../sum';
 import type { WifeDatabase } from './wife-client';
 import { dailyActivity, workouts, heartRateDaily, sleepSessions, vitals } from './wife-schema';
@@ -40,11 +41,10 @@ interface StephWorkoutRow extends StephWorkout {
 }
 
 /**
- * Workouts whose start time or its UTC date is between two days, newest first. The two differ for a start time with an
- * offset, or in the last second of the end day.
+ * Workouts from the day before `start` to the day after `end`, newest first. The extra days cover start times written
+ * with an offset, whose UTC date can be one day off.
  */
 export async function getStephWorkouts(db: WifeDatabase, start: string, end: string): Promise<StephWorkoutRow[]> {
-  const day = sql<string | null>`date(${workouts.startTime})`;
   const rows = await db
     .select({
       workoutType: workouts.workoutType,
@@ -55,11 +55,11 @@ export async function getStephWorkouts(db: WifeDatabase, start: string, end: str
       activeCalories: workouts.activeCalories,
       avgHeartRate: workouts.avgHeartRate,
       maxHeartRate: workouts.maxHeartRate,
-      day,
+      day: sql<string | null>`date(${workouts.startTime})`,
       weekStart: sql<string>`date(${workouts.startTime}, 'weekday 1', '-7 days')`,
     })
     .from(workouts)
-    .where(or(between(workouts.startTime, start, `${end}T23:59:59`), between(day, start, end)))
+    .where(and(gte(workouts.startTime, addDays(start, -1)), lt(workouts.startTime, addDays(end, 2))))
     .orderBy(desc(workouts.startTime));
   return rows;
 }

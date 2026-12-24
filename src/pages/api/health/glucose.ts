@@ -1,6 +1,7 @@
 import { cachedRoute } from '@/lib/api';
 import { getGlucoseSince, getLatestGlucose } from '@/lib/db/queries';
 import { getGlucoseDaysSince, toDailyTIR, toReadings } from '@/lib/db/rollups';
+import { sum } from '@/lib/sum';
 import type { GlucoseAPIResponse, GlucoseReading, GlucoseStats } from '@/lib/types/glucose';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -40,7 +41,7 @@ function toTotals({ value }: GlucoseReading): Totals {
 function toStats(totals: Totals[]): GlucoseStats {
   if (totals.length === 0) return NO_STATS;
 
-  const add = (key: keyof Totals) => totals.reduce((sum, row) => sum + row[key], 0);
+  const add = (key: keyof Totals) => sum(totals.map(row => row[key]));
   const count = add('count');
   const percent = (key: keyof Totals) => Math.round((add(key) / count) * 100);
   return {

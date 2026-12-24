@@ -1,4 +1,5 @@
 import { desc, asc, and, gte, lt, lte, eq, sql } from 'drizzle-orm';
+import { addDays } from '../dates';
 import { sum } from '../sum';
 import type { Database } from './client';
 import { glucoseReadings, insulinDoses, runningSessions, activitySummaries, races, raceResults, githubContributions, githubRepos, githubEvents, githubLanguages, claudeCodeDaily, claudeCodeModels, trainingPlan, gifts, rehabLog, hydrationLog, settings } from './schema';
@@ -426,12 +427,11 @@ export async function deleteGift(db: Database, id: number) {
 
 /** Consecutive days in `dates` ending at `today`, or at the day before while `today` is not done yet. */
 function dayStreak(dates: Set<string>, today: string) {
-  const day = new Date(today);
-  if (!dates.has(today)) day.setUTCDate(day.getUTCDate() - 1);
+  let day = dates.has(today) ? today : addDays(today, -1);
   let streak = 0;
-  while (dates.has(day.toISOString().slice(0, 10))) {
+  while (dates.has(day)) {
     streak++;
-    day.setUTCDate(day.getUTCDate() - 1);
+    day = addDays(day, -1);
   }
   return streak;
 }
@@ -500,11 +500,6 @@ export async function setInjuryEnd(db: Database, date: string) {
 export async function getHydrationLog(db: Database, startDate: string, endDate: string, tzOffset: number) {
   // The index sorts timestamps as text, and their text may carry any UTC offset. That puts an entry's written date up
   // to 27 hours from its local day, so read two days more on both sides and let SQLite's local day decide.
-  const from = new Date(startDate);
-  from.setUTCDate(from.getUTCDate() - 2);
-  const to = new Date(endDate);
-  to.setUTCDate(to.getUTCDate() + 3);
-
   const rows = await db
     .select({
       day: sql<string | null>`substr(datetime(${hydrationLog.timestamp}, ${`${tzOffset} minutes`}), 1, 10)`,
@@ -517,8 +512,8 @@ export async function getHydrationLog(db: Database, startDate: string, endDate: 
     })
     .from(hydrationLog)
     .where(and(
-      gte(hydrationLog.timestamp, from.toISOString().slice(0, 10)),
-      lt(hydrationLog.timestamp, to.toISOString().slice(0, 10)),
+      gte(hydrationLog.timestamp, addDays(startDate, -2)),
+      lt(hydrationLog.timestamp, addDays(endDate, 3)),
     ))
     .orderBy(desc(hydrationLog.timestamp));
 

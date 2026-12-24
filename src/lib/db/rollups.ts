@@ -1,4 +1,5 @@
 import { and, count, gte, lt, lte, max, min, sql } from 'drizzle-orm';
+import { addDays } from '../dates';
 import type { Database } from './client';
 import { glucoseDaily, glucoseReadings, insulinDaily, insulinDoses } from './schema';
 import { replaceIfChanged } from './upsert';
@@ -46,10 +47,6 @@ const insulinTotals = {
 
 const LAST_DAY = '9999-12-31';
 
-function dayAfter(day: string): string {
-  return new Date(Date.parse(`${day}T00:00:00Z`) + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-}
-
 /** Statement that recomputes one UTC day (YYYY-MM-DD) of `glucose_daily`. Writes nothing when the day did not change. */
 export function refreshGlucoseDay(db: Database, day: string) {
   return db
@@ -58,7 +55,7 @@ export function refreshGlucoseDay(db: Database, day: string) {
       db
         .select({ ...glucoseTotals, ...glucoseSamples })
         .from(glucoseReadings)
-        .where(and(gte(timestamp, day), lt(timestamp, dayAfter(day))))
+        .where(and(gte(timestamp, day), lt(timestamp, addDays(day, 1))))
         .groupBy(sql`1`),
     )
     .onConflictDoUpdate(replaceIfChanged(glucoseDaily, glucoseDaily.date));
@@ -72,7 +69,7 @@ export function refreshInsulinDay(db: Database, day: string) {
       db
         .select(insulinTotals)
         .from(insulinDoses)
-        .where(and(gte(insulinDoses.timestamp, day), lt(insulinDoses.timestamp, dayAfter(day))))
+        .where(and(gte(insulinDoses.timestamp, day), lt(insulinDoses.timestamp, addDays(day, 1))))
         .groupBy(sql`1`),
     )
     .onConflictDoUpdate(replaceIfChanged(insulinDaily, insulinDaily.date));
@@ -101,7 +98,7 @@ export function getGlucoseDays(db: Database, firstDay: string, lastDay: string, 
 
 /** Like `getGlucoseDays`, from the timestamp `start` to today. Only the first day, usually a part, reads raw rows. */
 export async function getGlucoseDaysSince(db: Database, start: string, samples?: keyof typeof glucoseSamples) {
-  const nextDay = dayAfter(start.slice(0, 10));
+  const nextDay = addDays(start.slice(0, 10), 1);
   const [firstDay, wholeDays] = await db.batch([
     db
       .select({ ...glucoseTotals, samples: samples ? glucoseSamples[samples] : sql<string>`'[]'` })
@@ -125,7 +122,7 @@ export function getInsulinDays(db: Database, firstDay: string, lastDay: string) 
 
 /** Like `getInsulinDays`, from the timestamp `start` to today. Only the first day, usually a part, reads raw rows. */
 export async function getInsulinDaysSince(db: Database, start: string) {
-  const nextDay = dayAfter(start.slice(0, 10));
+  const nextDay = addDays(start.slice(0, 10), 1);
   const [firstDay, wholeDays] = await db.batch([
     db
       .select(insulinTotals)

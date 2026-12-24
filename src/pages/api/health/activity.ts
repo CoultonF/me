@@ -10,7 +10,7 @@ const RANGE_DAYS = new Map([
   ['365d', 365],
 ]);
 
-const isYear = (range: string) => /^\d{4}$/.test(range);
+const isYear = (range: string) => /^20\d\d$/.test(range);
 
 function rangeBounds(range: string, now: Date): [startDate: string, endDate: string] {
   if (isYear(range)) {

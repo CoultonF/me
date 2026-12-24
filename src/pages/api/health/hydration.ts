@@ -1,18 +1,17 @@
 import { cachedRoute } from '@/lib/api';
+import { addDays } from '@/lib/dates';
 import { getHydrationGoal, getHydrationLog, getHydrationStats } from '@/lib/db/queries';
 import type { HydrationAPIResponse } from '@/lib/types/hydration';
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 export const GET = cachedRoute({
   params: (query, now) => {
     const today = query.get('today');
+    const utcToday = now.toISOString().slice(0, 10);
     const tz = parseInt(query.get('tz') ?? '', 10);
     // Somewhere on Earth it is yesterday, today or tomorrow, and every time zone is a multiple of 15 minutes.
-    const isLocalDate = [-1, 0, 1].some(days => isoDay(now.getTime() + days * DAY_MS) === today);
+    const isLocalDate = [-1, 0, 1].some(days => addDays(utcToday, days) === today);
     return {
-      today: today && isLocalDate ? today : isoDay(now.getTime()),
+      today: today && isLocalDate ? today : utcToday,
       tz: tz % 15 === 0 && tz >= -720 && tz <= 840 ? String(tz) : '0',
     };
   },
@@ -22,7 +21,7 @@ export const GET = cachedRoute({
   }),
   load: async (db, { today, tz }) => {
     const [log, goalMl] = await Promise.all([
-      getHydrationLog(db, isoDay(Date.parse(today) - 90 * DAY_MS), today, Number(tz)),
+      getHydrationLog(db, addDays(today, -90), today, Number(tz)),
       getHydrationGoal(db),
     ]);
     const entries = log.filter(({ day }) => day === today).map(({ entry }) => entry);

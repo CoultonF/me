@@ -56,7 +56,7 @@ export const GET: APIRoute = async ({ url }) => {
     let startDate: string;
     let endDate: string;
 
-    if (/^\d{4}$/.test(range)) {
+    if (/^20\d\d$/.test(range)) {
       // Year range: "2025", "2024", etc.
       startDate = `${range}-01-01`;
       const yearEnd = `${parseInt(range) + 1}-01-01`;
