@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { claudeCodeDaily, claudeCodeModels } from '../db/schema';
 import { fetchClaudeCodeDay } from './client';
 import type { ClaudeCodeRecord } from './client';
@@ -82,33 +83,40 @@ export async function syncClaudeUsage(db: Database, env: AnthropicSyncEnv): Prom
       const { daily, models } = aggregateDay(records);
       totalSessions += daily.sessions;
 
-      // Upsert daily aggregate
-      await db
+      const upsertDaily = db
         .insert(claudeCodeDaily)
         .values({ date, ...daily })
         .onConflictDoUpdate({
           target: claudeCodeDaily.date,
           set: {
-            sessions: claudeCodeDaily.sessions,
-            linesAdded: claudeCodeDaily.linesAdded,
-            linesRemoved: claudeCodeDaily.linesRemoved,
-            commits: claudeCodeDaily.commits,
-            pullRequests: claudeCodeDaily.pullRequests,
-            editAccepted: claudeCodeDaily.editAccepted,
-            editRejected: claudeCodeDaily.editRejected,
-            writeAccepted: claudeCodeDaily.writeAccepted,
-            writeRejected: claudeCodeDaily.writeRejected,
-            inputTokens: claudeCodeDaily.inputTokens,
-            outputTokens: claudeCodeDaily.outputTokens,
-            cacheReadTokens: claudeCodeDaily.cacheReadTokens,
-            cacheCreationTokens: claudeCodeDaily.cacheCreationTokens,
-            costCents: claudeCodeDaily.costCents,
+            sessions: sql`excluded.sessions`,
+            linesAdded: sql`excluded.lines_added`,
+            linesRemoved: sql`excluded.lines_removed`,
+            commits: sql`excluded.commits`,
+            pullRequests: sql`excluded.pull_requests`,
+            editAccepted: sql`excluded.edit_accepted`,
+            editRejected: sql`excluded.edit_rejected`,
+            writeAccepted: sql`excluded.write_accepted`,
+            writeRejected: sql`excluded.write_rejected`,
+            inputTokens: sql`excluded.input_tokens`,
+            outputTokens: sql`excluded.output_tokens`,
+            cacheReadTokens: sql`excluded.cache_read_tokens`,
+            cacheCreationTokens: sql`excluded.cache_creation_tokens`,
+            costCents: sql`excluded.cost_cents`,
           },
+          setWhere: sql`(${claudeCodeDaily.sessions}, ${claudeCodeDaily.linesAdded}, ${claudeCodeDaily.linesRemoved},
+            ${claudeCodeDaily.commits}, ${claudeCodeDaily.pullRequests}, ${claudeCodeDaily.editAccepted},
+            ${claudeCodeDaily.editRejected}, ${claudeCodeDaily.writeAccepted}, ${claudeCodeDaily.writeRejected},
+            ${claudeCodeDaily.inputTokens}, ${claudeCodeDaily.outputTokens}, ${claudeCodeDaily.cacheReadTokens},
+            ${claudeCodeDaily.cacheCreationTokens}, ${claudeCodeDaily.costCents})
+            IS NOT (excluded.sessions, excluded.lines_added, excluded.lines_removed, excluded.commits,
+            excluded.pull_requests, excluded.edit_accepted, excluded.edit_rejected, excluded.write_accepted,
+            excluded.write_rejected, excluded.input_tokens, excluded.output_tokens, excluded.cache_read_tokens,
+            excluded.cache_creation_tokens, excluded.cost_cents)`,
         });
 
-      // Upsert per-model breakdowns
-      for (const [model, m] of models) {
-        await db
+      const upsertModels = Array.from(models, ([model, m]) =>
+        db
           .insert(claudeCodeModels)
           .values({
             date,
@@ -122,14 +130,21 @@ export async function syncClaudeUsage(db: Database, env: AnthropicSyncEnv): Prom
           .onConflictDoUpdate({
             target: [claudeCodeModels.date, claudeCodeModels.model],
             set: {
-              inputTokens: claudeCodeModels.inputTokens,
-              outputTokens: claudeCodeModels.outputTokens,
-              cacheReadTokens: claudeCodeModels.cacheReadTokens,
-              cacheCreationTokens: claudeCodeModels.cacheCreationTokens,
-              costCents: claudeCodeModels.costCents,
+              inputTokens: sql`excluded.input_tokens`,
+              outputTokens: sql`excluded.output_tokens`,
+              cacheReadTokens: sql`excluded.cache_read_tokens`,
+              cacheCreationTokens: sql`excluded.cache_creation_tokens`,
+              costCents: sql`excluded.cost_cents`,
             },
-          });
-      }
+            setWhere: sql`(${claudeCodeModels.inputTokens}, ${claudeCodeModels.outputTokens},
+              ${claudeCodeModels.cacheReadTokens}, ${claudeCodeModels.cacheCreationTokens},
+              ${claudeCodeModels.costCents})
+              IS NOT (excluded.input_tokens, excluded.output_tokens, excluded.cache_read_tokens,
+              excluded.cache_creation_tokens, excluded.cost_cents)`,
+          }),
+      );
+
+      await db.batch([upsertDaily, ...upsertModels]);
 
       daysProcessed++;
     }
