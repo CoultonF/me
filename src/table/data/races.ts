@@ -46,7 +46,7 @@ export function toRaces({ completed, upcoming, stats }: RacesAPIResponse, workou
             ...shared,
             result: {
               kind: 'chip',
-              time: chipTime,
+              time: chipTime.replace(/^0:/, ''),
               place: overallPlace && overallTotal ? [overallPlace, overallTotal] : null,
             },
             pace: pacePerKm?.replace(/^0/, '') ?? null,
