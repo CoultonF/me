@@ -1,6 +1,9 @@
 /* What Coulton says about himself: on the back of the picture frame, and as plain text for readers without pictures. */
 export const NAME = 'Coulton Fraser';
 
+/** On the label on the back of the frame. */
+export const ROLE = 'Software architect, Calgary';
+
 export const TAGLINE = 'A software architect in Calgary that lives on open-source software.';
 
 export const ABOUT = [

@@ -1,0 +1,415 @@
+/* The frame in perspective and the scraps stuck to its back. */
+#stage-about .inside {
+  perspective: 1270em;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+#stage-about .shade {
+  position: absolute;
+  inset: 0;
+  background: rgba(14, 22, 39, 0.44);
+}
+#stage-about .frame {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  margin: -228em -180em;
+  width: 360em;
+  height: 456em;
+  transform-style: preserve-3d;
+  cursor: grab;
+  --paper: #fffdf3;
+}
+#stage-about .frame:active {
+  cursor: grabbing;
+}
+#stage-about .frame > * {
+  position: absolute;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+/* Keep the hidden side out of the dialog's list of keyboard stops. */
+#stage-about .frame > [inert] {
+  visibility: hidden;
+}
+
+#stage-about .print,
+#stage-about .reverse,
+#stage-about .board {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 5.5em;
+  background: #582e20;
+  cursor: inherit;
+}
+#stage-about .print {
+  transform: translateZ(28.8em);
+  box-shadow: 6em 14em 29em #1c101d55;
+}
+#stage-about .print::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #201623;
+  opacity: var(--turn-shade, 0);
+  pointer-events: none;
+}
+
+#stage-about .reverse {
+  container-type: inline-size;
+  transform: rotateY(180deg) translateZ(28.8em);
+  box-shadow: 6em 14em 29em #1c101d55;
+}
+#stage-about .board {
+  position: absolute;
+}
+#stage-about .board:focus-visible {
+  outline-offset: -4px;
+}
+#stage-about .paint {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+#stage-about .frame > canvas.paint {
+  pointer-events: auto;
+}
+
+#stage-about .left,
+#stage-about .right {
+  top: 0;
+  width: 58em;
+  height: 100%;
+  left: 151em;
+  background: #6d3c22;
+  border-radius: 2em;
+}
+#stage-about .left {
+  transform: rotateY(-90deg) translateZ(179.7em);
+}
+#stage-about .right {
+  transform: rotateY(90deg) translateZ(179.7em);
+}
+#stage-about .top,
+#stage-about .bottom {
+  top: 199em;
+  left: 0;
+  width: 100%;
+  height: 58em;
+  background: #774426;
+  border-radius: 2em;
+}
+#stage-about .top {
+  transform: rotateX(90deg) translateZ(227.7em);
+}
+#stage-about .bottom {
+  transform: rotateX(-90deg) translateZ(227.7em);
+  background: #3b241b;
+}
+#stage-about .glass {
+  position: absolute;
+  inset: 27em;
+  overflow: hidden;
+  pointer-events: none;
+}
+#stage-about .glass i {
+  position: absolute;
+  top: -4%;
+  left: 64%;
+  height: 110%;
+  width: 57%;
+  background: #fffcef1b;
+  border-left: 9em solid #fffbe016;
+}
+#stage-about .glass i::after {
+  content: '';
+  position: absolute;
+  left: 104%;
+  width: 17%;
+  height: 100%;
+  background: #fff9e520;
+}
+#stage-about .glass i::before {
+  content: '';
+  position: absolute;
+  left: -11%;
+  top: 18%;
+  width: 2%;
+  height: 33%;
+  background: #fff8e642;
+}
+
+#stage-about .photo {
+  position: absolute;
+  width: 176em;
+  height: 179em;
+  left: 57em;
+  top: 65em;
+  transform: rotate(-5deg);
+  padding: 7em;
+  background: var(--paper);
+  box-shadow:
+    1em 3em 1em #5d2e188c,
+    3em 6em 4em #69321647;
+  pointer-events: none;
+}
+#stage-about .photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+#stage-about .photo i {
+  position: absolute;
+  width: 32em;
+  height: 32em;
+  background: #6c472f70;
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+}
+#stage-about .photo i:first-of-type {
+  top: -1em;
+  left: -1em;
+}
+#stage-about .photo i:last-of-type {
+  bottom: -2em;
+  right: -2em;
+  transform: rotate(180deg);
+}
+#stage-about .photo i::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 3em;
+  background: #f0dcaf;
+  clip-path: inherit;
+  box-shadow: inset 2em 2em var(--paper);
+}
+
+#stage-about .label {
+  position: absolute;
+  left: 45em;
+  top: 263em;
+  width: 270em;
+  height: 71em;
+  transform: rotate(-1.1deg);
+  pointer-events: none;
+  text-align: center;
+  color: #21344a;
+}
+#stage-about .label strong {
+  display: block;
+  font: 705 31em/1.39 var(--heavy);
+  letter-spacing: -0.02em;
+  transform: skewX(-5deg);
+}
+#stage-about .label strong span {
+  display: inline-block;
+}
+#stage-about .label > span {
+  font: 550 17em/1.5 var(--text);
+  color: var(--small, #653b2a);
+}
+#stage-about .reverse .sticker {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  left: 248em;
+  width: 60em;
+  height: 60em;
+  min-width: 44px;
+  min-height: 44px;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: none;
+}
+#stage-about .reverse .sticker::before {
+  content: '';
+  position: absolute;
+  inset: 3em;
+  background: var(--paper);
+  border-radius: 51% 49% 53% 47% / 53% 51% 49% 47%;
+  box-shadow:
+    1em 2em #72391599,
+    2em 3em 2em #72391540;
+}
+#stage-about .reverse .sticker svg {
+  position: relative;
+  width: 50em;
+  height: 50em;
+  color: #202e3a;
+}
+#stage-about .reverse .github,
+#stage-about .reverse .loop {
+  border-radius: 50%;
+}
+#stage-about .reverse .linkedin {
+  border-radius: 12em;
+}
+
+#stage-about .reverse .github {
+  top: 56em;
+  transform: rotate(8deg);
+}
+#stage-about .reverse .linkedin {
+  top: 121em;
+  transform: rotate(-7deg);
+}
+#stage-about .reverse .linkedin::before {
+  border-radius: 10em;
+  inset: 5em;
+}
+#stage-about .reverse .linkedin svg {
+  width: 42em;
+  height: 42em;
+  color: var(--paper);
+  background: #256797;
+  border-radius: 6em;
+}
+#stage-about .reverse .loop {
+  top: 186em;
+  left: 249em;
+  transform: rotate(9deg);
+}
+#stage-about .reverse .loop::before {
+  inset: 8em;
+}
+#stage-about .reverse .loop svg {
+  width: 36em;
+  height: 36em;
+  color: var(--paper);
+  background: #297e7e;
+  border-radius: 50%;
+}
+#stage-about .reverse .loop .ic-loop {
+  position: absolute;
+  background: transparent;
+  width: 38em;
+  height: 38em;
+  stroke-width: 1.25;
+}
+#stage-about .reverse .loop .ic-drop {
+  padding: 7em;
+}
+
+#stage-about .drawings {
+  position: absolute;
+  display: flex;
+  justify-content: space-around;
+  /* On short screens reserve two full rows of finger targets above the lower rail. */
+  top: min(342em, 456em - 88px);
+  left: 43em;
+  width: 274em;
+}
+#stage-about .sketch {
+  display: grid;
+  place-items: center;
+  width: 60em;
+  height: 56em;
+  --shift: clamp(0px, 66px - 86em, 8px);
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 50%;
+  touch-action: none;
+  transform: rotate(-5deg);
+}
+#stage-about .sketch:nth-child(even) {
+  transform: rotate(5deg);
+}
+#stage-about .sketch canvas {
+  width: 42em;
+  height: 42em;
+  transform: translateY(var(--shift));
+}
+#stage-about .sketch[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  inset: calc(5% + 1.6 * var(--shift)) 4% 5%;
+  border: 1.7em solid #963e25;
+  border-radius: 49% 43% 59% 41%;
+}
+#stage-about .quote {
+  position: absolute;
+  text-align: center;
+  color: #3e2a20;
+  pointer-events: none;
+}
+#stage-about .credits::before,
+#stage-about .quote:not(:empty)::before {
+  content: '';
+  position: absolute;
+  inset: 0 -0.65em;
+  background: var(--paper);
+  z-index: -1;
+  clip-path: polygon(
+    0 3%,
+    64% 0,
+    100% 2%,
+    99% 17%,
+    100% 34%,
+    99.2% 46%,
+    100% 60%,
+    99% 86%,
+    100% 100%,
+    44% 98%,
+    0 100%,
+    1% 76%,
+    0 58%,
+    0.7% 31%
+  );
+}
+#stage-about .quote:not(:empty) {
+  font: italic 525 17.4em/1.54 var(--text);
+  top: 17.6em;
+  left: 50%;
+  width: max-content;
+  transform: translateX(-50%) rotate(-1.2deg);
+}
+
+#stage-about .label:has(~ .quote:not(:empty)) > span {
+  opacity: 0;
+}
+
+#stage-about .credits {
+  position: absolute;
+  left: 50%;
+  /* Extend the targets onto the rail while keeping the print on the paper. */
+  --raise: clamp(0px, 22px - 13em, min(10px, 45em - 22px));
+  top: calc(411em + var(--raise));
+  transform: translate(-50%, -50%) rotate(-1.2deg);
+  display: flex;
+  gap: 10em;
+  width: max-content;
+  max-width: 299em;
+  color: #493526;
+  text-align: center;
+}
+#stage-about .credits::before {
+  inset: calc(50% - var(--raise)) -9em auto;
+  height: max(19px, 21em);
+  transform: translateY(-50%);
+}
+#stage-about .credits a {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding-bottom: calc(2 * var(--raise));
+  text-wrap: balance;
+  text-underline-offset: 0.12em;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#stage-about .credits a:focus-visible {
+  outline-offset: -3px;
+}
+#stage-about .credits span {
+  font: 500 clamp(11px, 11.5em, 14px)/1.06 var(--text);
+  letter-spacing: -0.015em;
+}
+
+@container (width < 330px) {
+  #stage-about .credits::before {
+    height: 28px;
+  }
+}
