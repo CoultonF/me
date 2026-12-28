@@ -1,7 +1,8 @@
 // A walnut tray with a hollow for each medal and room for one more.
 import { context2d, createCanvas } from '../../dom';
 import { createRandom, grain } from '../../paint';
-import { placeButton, type Medal } from './medal';
+import { placeButton } from './medal';
+import type { Medal } from './pictures';
 import { type Canvas, arc, dot, transform, fill, ink, round } from './drawing';
 
 function walnut(b: Canvas, w: number, h: number, slots: Point[], pitch: number) {
@@ -63,24 +64,26 @@ interface Point {
   y: number;
 }
 
-function tuck(g: Canvas, medal: Medal, { x, y }: Point, pitch: number) {
-  const diameter = pitch * (0.39 + medal.design.size * 0.61),
-    width = pitch * 0.34;
-  transform(g, x, y + pitch * 0.059, medal.design.angle, 1);
-  dot(g, '#29121899', 2, 3, diameter * 0.48, diameter * 0.418);
-  for (const side of [-1, 1]) {
-    transform(g, 0, -diameter * 0.24, side * 0.54, side, 1);
-    g.drawImage(medal.ribbon, 0, 500, 156, 204, -width / 2, -width * 1.04, width, width * 1.23);
-    fill(g, '#2b102542', `M${-width / 2} ${-width * 0.8}l${width} ${width * 0.23}v${width * 0.52}h-${width}Z`);
-    g.restore();
+function tuck(g: Canvas, minis: HTMLImageElement | null, medal: Medal, { x, y }: Point, pitch: number) {
+  const width = pitch * medal.size;
+  const angle = Math.sin(medal.cell * 4 - 1) * 0.12;
+  transform(g, x, y + width * 0.08, angle);
+  g.shadowColor = '#200d0bc0';
+  g.shadowBlur = 3;
+  g.shadowOffsetY = 2;
+  if (minis) g.drawImage(minis, medal.cell * 200, 0, 200, 236, -width / 2, -width * 0.68, width, width * 1.18);
+  else {
+    g.scale(width / 480, width / 480);
+    g.fillStyle = medal.die.edge[1]!;
+    g.fill(new Path2D(medal.die.outline), 'evenodd');
   }
-  g.drawImage(medal.mini, -diameter / 2, -diameter * 0.47, diameter, diameter * 0.94);
   g.restore();
 }
 
 export function layTray(
   tray: HTMLCanvasElement,
   medals: Medal[],
+  minis: HTMLImageElement | null,
   buttons: HTMLButtonElement[],
   width: number,
   height: number,
@@ -132,7 +135,7 @@ export function layTray(
     g.scale(ratio, ratio);
     g.imageSmoothingQuality = 'high';
     medals.forEach((medal, index) => {
-      if (index !== active) tuck(g, medal, slots[index]!, pitch);
+      if (index !== active) tuck(g, minis, medal, slots[index]!, pitch);
     });
   }
 
