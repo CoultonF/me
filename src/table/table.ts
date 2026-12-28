@@ -230,7 +230,7 @@ export function layTable(): Day {
   /* The numbers */
 
   function updateDay() {
-    const time = Math.max(present(), data.dial.now);
+    const time = present();
     const next = Math.floor(time / 60);
     const fresh = data.current !== today;
     if (next === minute && !fresh) return;
@@ -239,7 +239,7 @@ export function layTable(): Day {
     if (date !== currentDate) {
       date = currentDate;
       outdoors.setDate(date);
-      if (!host.openStage) strip.repaint();
+      strip.repaint();
     }
     if (fresh && data.current) {
       today = data.current;
@@ -381,7 +381,7 @@ export function layTable(): Day {
         if (outdoors.visited === null) outdoors.settle();
         covering = window.setTimeout(() => (isCovered = true), isStill() ? 60 : 720);
       }
-    }
+    } else strip.wake();
     wake();
   }
 

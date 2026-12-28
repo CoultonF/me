@@ -66,5 +66,5 @@ export function createStrip(root: HTMLElement, day: Day) {
   ui.setToday(today);
   ui.update(at, playing);
   void loadFont('700 16px Rubik').then(loop.wake);
-  return { show, repaint };
+  return { show, repaint, wake: loop.wake };
 }

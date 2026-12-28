@@ -152,13 +152,13 @@ export async function createStage(day: Day): Promise<Stage> {
       root.replaceChildren(wrist.arm, description);
     },
     open({ sub }) {
-      glucose.sync(day.data.current ?? today, day.film.at);
+      glucose.sync(day.data.current ?? today, day.film.at, day.film.live);
       wrist.open();
       route(sub);
       stopListening = controls.listen();
     },
     tick() {
-      glucose.sync(day.data.current ?? today, day.film.at);
+      glucose.sync(day.data.current ?? today, day.film.at, day.film.live);
       if (screen === 'activities' || glucose.at !== null) return;
       display();
       controls.update(glucose.label, inspectLabel());

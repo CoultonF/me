@@ -73,6 +73,12 @@ export function isFresh(reading: Reading | null, at: number) {
   return !!reading && at - reading.at <= FRESH;
 }
 
+/** For the watches, which cannot show that a number is old. */
+export function readingOnWatch(readings: readonly Reading[], at: number, live: boolean): Reading | null {
+  const reading = readingAt(readings, at);
+  return live && !isFresh(reading, at) ? null : reading;
+}
+
 /**
  * Cuts the readings where the sensor was silent for half an hour, so that no line runs over what nobody measured.
  * Before `complete` they come thinned out, often to 45 minutes, and may lie further apart.

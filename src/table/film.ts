@@ -21,8 +21,8 @@ export function createFilm(clock: { readonly dial: Dial }, changed: () => void):
   let shown = 0;
   let glide: { from: number; to: number; progress: number; seconds: number; home: boolean } | null = null;
 
-  const present = () => Math.max(now(), clock.dial.now);
-  const moment = () => (mode === 'live' ? present() : at);
+  // The day goes on while the film stands still: yesterday's 3 PM becomes today's once that has come
+  const moment = () => (mode === 'live' ? now() : clock.dial.at(clock.dial.along(at)));
 
   function move(along: number) {
     const { dial } = clock;
@@ -52,7 +52,7 @@ export function createFilm(clock: { readonly dial: Dial }, changed: () => void):
     },
     seek(target, how) {
       const { dial } = clock;
-      const home = Math.abs(dial.along(target) - dial.seam) <= 150 || Math.abs(target - present()) <= 150;
+      const home = Math.abs(dial.along(target) - dial.seam) <= 150 || Math.abs(target - now()) <= 150;
       const from = mode === 'live' ? dial.seam : dial.along(at);
       const to = home ? dial.seam : dial.along(target);
       shown = 0;
@@ -70,7 +70,7 @@ export function createFilm(clock: { readonly dial: Dial }, changed: () => void):
     },
     toggle() {
       if (mode === 'live') {
-        at = present();
+        at = now();
         shown = 0;
       }
       mode = mode === 'playing' ? 'paused' : 'playing';

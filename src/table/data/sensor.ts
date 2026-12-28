@@ -13,11 +13,10 @@ export const TODAY_ADDRESSES = {
 const RECENT = '/api/health/glucose?range=2h';
 const nextSync = (at: number) => (Math.floor((at - 120) / 900) + 1) * 900 + 120;
 
-/** The next reading is usually here six minutes after the last one, whatever this device's clock says. */
-function nextLook(time: number, latest: number, first: boolean) {
-  if (latest + 360 > time) return Math.min(latest, time) + 360;
-  if (time - latest >= REACH) return time + 300;
-  return first ? time : time + 30;
+/** The next reading is usually here six minutes after the last one. */
+function nextLook(time: number, latest: number) {
+  if (latest + 360 > time) return latest + 360;
+  return time + (time - latest < REACH ? 30 : 300);
 }
 
 function same(a: readonly Reading[], b: readonly Reading[]) {
@@ -42,7 +41,7 @@ export function createSensor(changed: () => void, isStill: () => boolean) {
   let pending: Promise<void> | undefined;
 
   function snapshot() {
-    dial = createDial(Math.max(now(), readings?.at(-1)?.at ?? 0));
+    dial = createDial(now());
     if (readings && insulin) {
       readings = readings.filter(({ at }) => at > dial.start);
       current = toToday(readings, insulin, dial);
@@ -51,15 +50,14 @@ export function createSensor(changed: () => void, isStill: () => boolean) {
 
   async function look() {
     const start = now();
-    const first = !current;
     const sync = !insulin || start >= syncAt;
     if (sync) syncAt = nextSync(start);
     const [answer, doses] = await Promise.all([
-      first && readings
-        ? null
-        : fetchJson<GlucoseAPIResponse>(first ? TODAY_ADDRESSES.glucose : RECENT).catch(() => null),
+      fetchJson<GlucoseAPIResponse>(current ? RECENT : TODAY_ADDRESSES.glucose).catch(() => null),
       sync ? fetchJson<InsulinAPIResponse>(TODAY_ADDRESSES.insulin).catch(() => null) : null,
     ]);
+    // The first answers may have set the clock
+    if (!current) awake = now();
     if (doses) insulin = doses;
     let updated = false;
     if (answer) {
@@ -72,7 +70,7 @@ export function createSensor(changed: () => void, isStill: () => boolean) {
     if (updated || doses) snapshot();
     const time = now();
     const latest = readings?.at(-1)?.at ?? -Infinity;
-    lookAt = current ? nextLook(time, latest, first) : time + 60;
+    lookAt = current ? nextLook(time, latest) : time + 60;
   }
 
   function startLook() {
