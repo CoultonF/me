@@ -1,0 +1,398 @@
+@font-face {
+  font-family: 'Atkinson Hyperlegible Next';
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('../assets/fonts/atkinson-hyperlegible-next-latin-200-800.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Atkinson Hyperlegible Next';
+  font-style: italic;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('../assets/fonts/atkinson-hyperlegible-next-latin-italic-200-800.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Rubik';
+  font-style: normal;
+  font-weight: 300 900;
+  font-display: swap;
+  src: url('../assets/fonts/rubik-latin-300-900.woff2') format('woff2');
+}
+
+/*
+ * Pictures carry the information. Words appear only where the real thing would have them printed (a medal, a watch
+ * face), plus one small tag when something is tapped.
+ */
+:root {
+  --text: 'Atkinson Hyperlegible Next', Verdana, sans-serif;
+  --heavy: 'Rubik', 'Atkinson Hyperlegible Next', sans-serif;
+  --boxed: #101113;
+  --white: #fff;
+  /* the walker's jacket, and the focus ring */
+  --coulton: #ffd23f;
+  /* printed paper */
+  --ink: #152036;
+  --card: #f7f4ec;
+  /* bowl, cup and plate are one set: white enamel with a cobalt rim */
+  --enamel: #f3f6f8;
+  --rim: #1f4588;
+  --strip: calc(118px + env(safe-area-inset-bottom, 0px));
+}
+@media (min-width: 43.76em) {
+  :root {
+    --strip: clamp(92px, 20.5vh, 150px);
+  }
+}
+@media (max-height: 26.9em) and (min-aspect-ratio: 1/1) {
+  :root {
+    --strip: 84px;
+  }
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+html {
+  height: 100%;
+  background: #4a3a3c;
+  color: var(--white);
+  font-family: var(--text);
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  height: 100%;
+  overflow: hidden;
+  font-size: 1.0625rem;
+  line-height: 1.35;
+}
+a {
+  color: inherit;
+}
+button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+[hidden] {
+  display: none !important;
+}
+.vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Focus rings are for people who use keys. Safari would also draw one after a tap. */
+:focus {
+  outline: none;
+}
+:focus-visible {
+  outline: 3px solid var(--coulton);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px var(--boxed);
+}
+html:not(.keys) :focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+/* The links that only keys and screen readers meet: everything here also opens from the table. */
+.ways {
+  position: fixed;
+  z-index: 30;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5em;
+  padding: 0.7em;
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--ink);
+}
+.ways:not(:focus-within) {
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+.ways a {
+  padding: 0.3em 0.6em;
+}
+
+/* signs, the enamel disc, the paper tag */
+.ic {
+  display: inline-block;
+  flex: none;
+  width: 1.5em;
+  height: 1.5em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vertical-align: -0.36em;
+}
+.ic.solid {
+  fill: currentColor;
+  stroke: none;
+}
+.disc {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border: 3px solid var(--rim);
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 30%, #fff 0 34%, #edf1f5 68%, #d9e1ea);
+  box-shadow:
+    0 1px 1px rgb(16 20 34 / 0.35),
+    0 5px 12px rgb(16 20 34 / 0.32);
+  color: var(--rim);
+  text-decoration: none;
+  user-select: none;
+  -webkit-user-select: none;
+  forced-color-adjust: none;
+}
+.disc:hover {
+  background: #fff;
+}
+.disc:active {
+  transform: translateY(1px);
+}
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+  padding: 0.3em 0.75em 0.34em 0.7em;
+  border-radius: 3px;
+  background: var(--card);
+  box-shadow:
+    0 1px 1px rgb(16 20 34 / 0.3),
+    0 6px 14px rgb(16 20 34 / 0.3);
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.tag b {
+  font-family: var(--heavy);
+  font-size: 1.28em;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.tag .ic {
+  width: 1.05em;
+  height: 1.05em;
+  color: var(--rim);
+  vertical-align: -0.1em;
+}
+
+/* the close-ups */
+#stages {
+  position: fixed;
+  z-index: 20;
+  inset: 0;
+  pointer-events: none;
+}
+.stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  overflow: clip;
+  outline: none !important;
+  box-shadow: none !important;
+  pointer-events: auto;
+}
+.stage > .inside {
+  position: absolute;
+  inset: 0;
+}
+.stage > :is(.back, .more) {
+  position: absolute;
+  z-index: 9;
+  top: max(12px, env(safe-area-inset-top));
+}
+.stage > .back {
+  left: max(12px, env(safe-area-inset-left));
+}
+.stage > .more {
+  right: max(12px, env(safe-area-inset-right));
+}
+.stage > :is(.back, .more)::before {
+  position: absolute;
+  inset: -15px;
+  content: '';
+}
+@media (min-width: 43.76em) {
+  .stage > :is(.back, .more) {
+    top: 22px;
+    width: 52px;
+    height: 52px;
+    font-size: 1.15rem;
+  }
+  .stage > .back {
+    left: 24px;
+  }
+  .stage > .more {
+    right: 24px;
+  }
+}
+
+/* The main screen: one picture, the strip along its lower edge, and invisible buttons over the painted things. */
+#film {
+  --sill: 37%;
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  overflow: clip;
+  /* until the painting is ready the blind is down, over the sill and the table */
+  background:
+    linear-gradient(
+      transparent calc(var(--sill) - 6px),
+      #8d7164 0,
+      #94673f calc(var(--sill) + 1px),
+      #7a5232 calc(var(--sill) + 4.4%),
+      #3f2a20 0,
+      #5d4132 calc(var(--sill) + 7%),
+      #513626
+    ),
+    repeating-linear-gradient(#a99da2 0 5px, #9f9398 5px 8px, #8f848b 8px 9px), #4a3a3c;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+@media (min-width: 43.76em) {
+  #film {
+    --sill: 48%;
+  }
+}
+#scene {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: grab;
+  touch-action: none;
+  transition:
+    transform 0.72s cubic-bezier(0.35, 0.05, 0.2, 1),
+    opacity 0.4s;
+}
+.lit #scene {
+  opacity: 1;
+}
+#scene.held {
+  cursor: grabbing;
+}
+#things {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.thing {
+  position: absolute;
+  border-radius: 12px;
+  pointer-events: auto;
+}
+.thing[aria-busy] {
+  cursor: progress;
+}
+.is-ball {
+  z-index: 1;
+}
+#things .tag {
+  position: absolute;
+  z-index: 2;
+  transform: translate(-50%, -50%);
+}
+#strip {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: var(--strip);
+}
+
+/* notes that drift out of the radio while the music plays */
+.notes {
+  position: absolute;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  color: #fff6dc;
+  pointer-events: none;
+  transition: opacity 0.8s;
+}
+.notes.on {
+  opacity: 1;
+}
+.notes .ic {
+  position: absolute;
+  top: -14px;
+  left: -9px;
+  width: 19px;
+  height: 19px;
+  opacity: 0;
+  filter: drop-shadow(0 1px 1px rgb(16 20 34 / 0.75));
+}
+.notes.on .ic {
+  animation: drift 6s linear infinite;
+}
+.notes .ic:nth-child(2) {
+  color: #ffd98a;
+  animation-delay: -2s;
+}
+.notes .ic:nth-child(3) {
+  animation-delay: -4s;
+}
+@keyframes drift {
+  0% {
+    opacity: 0;
+    transform: translate(0, 6px) rotate(-8deg) scale(0.7);
+  }
+  14% {
+    opacity: 0.95;
+  }
+  50% {
+    transform: translate(13px, -26px) rotate(9deg) scale(1);
+  }
+  80% {
+    opacity: 0.7;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(4px, -58px) rotate(-10deg) scale(1.05);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+  .notes.on .ic {
+    opacity: 0.95;
+  }
+  .notes .ic:nth-child(2) {
+    top: -24px;
+    left: 9px;
+  }
+  .notes .ic:nth-child(3) {
+    top: -38px;
+    left: -4px;
+  }
+}
