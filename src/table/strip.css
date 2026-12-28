@@ -1,0 +1,111 @@
+/* The trail slider, meal discs and clock on the sill. */
+#strip {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  isolation: isolate;
+}
+#strip canvas {
+  width: 100%;
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  pointer-events: none;
+}
+#strip .trail {
+  position: absolute;
+  inset: 0;
+  cursor: ew-resize;
+  touch-action: none;
+}
+#strip .trail:focus-visible {
+  outline-offset: -4px;
+  box-shadow: inset 0 0 0 6px var(--ink);
+}
+#strip button {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-left: -22px;
+  border-radius: 50%;
+  touch-action: none;
+}
+#strip .food {
+  z-index: 1;
+  transition: transform 0.35s ease;
+}
+#strip .food[aria-current] {
+  transform: translateY(-9px);
+}
+#strip .food svg {
+  width: var(--badge);
+  height: var(--badge);
+  background: var(--enamel);
+  border-radius: 50%;
+  border: 2px solid var(--rim);
+  box-shadow:
+    inset 0 -2px #d1d8e0,
+    inset 0 2px white,
+    0 1px 0 #d6dce3,
+    0 2px 0 #182b4e,
+    1px 4px 5px #1b1a2269;
+}
+#strip .food:active svg {
+  transform: translateY(1px);
+}
+#strip .play,
+#strip .food {
+  forced-color-adjust: none;
+}
+#strip .play {
+  bottom: env(safe-area-inset-bottom, 0px);
+  left: calc(22px + env(safe-area-inset-left, 0px));
+  color: #fff9e6;
+  transition: opacity 0.3s;
+}
+#strip:is([data-stage] *) .play {
+  opacity: 0;
+}
+#strip .play .ic {
+  width: 21px;
+  height: 21px;
+  margin: 11px 10px 0 0;
+  filter: drop-shadow(0 1px 1px #12252d);
+}
+#strip .play:focus-visible {
+  outline-offset: -5px;
+  box-shadow: inset 0 0 0 7px var(--ink);
+}
+#strip .flag {
+  border-radius: 6px;
+}
+#strip .time {
+  pointer-events: none;
+  position: absolute;
+  font: 600 13px/1.2 var(--text);
+  background: var(--card);
+  color: var(--ink);
+  box-shadow:
+    0 1px 0 #cfb795,
+    0 3px 5px #15203666;
+  padding: 3px 6px;
+  border-radius: 2px;
+  opacity: 0;
+  transition: opacity 0.32s;
+  transform: translate(-50%, -50%) rotate(-3deg);
+  white-space: nowrap;
+}
+#strip .time.show {
+  opacity: 1;
+  transition: none;
+}
+#strip .dusk {
+  position: absolute;
+  inset: 1px 0 0;
+  background: #141b38;
+  opacity: var(--dusk, 0);
+  pointer-events: none;
+}

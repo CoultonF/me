@@ -1,0 +1,170 @@
+{
+  "width": 2048,
+  "height": 1728,
+  "objects": {
+    "dog-look": {
+      "cell": { "x": 6, "y": 6, "width": 396, "height": 612 },
+      "metres": { "width": 0.44, "height": 0.58, "below": 0.1, "slope": 0.24 }
+    },
+    "dog-turn": {
+      "cell": { "x": 408, "y": 6, "width": 396, "height": 612 },
+      "metres": { "width": 0.44, "height": 0.58, "below": 0.1, "slope": 0.24 }
+    },
+    "dog-wag": {
+      "cell": { "x": 810, "y": 6, "width": 396, "height": 612 },
+      "metres": { "width": 0.44, "height": 0.58, "below": 0.1, "slope": 0.24 }
+    },
+    "dog-ear": {
+      "cell": { "x": 1212, "y": 6, "width": 396, "height": 612 },
+      "metres": { "width": 0.44, "height": 0.58, "below": 0.1, "slope": 0.24 }
+    },
+    "machine": {
+      "cell": { "x": 1614, "y": 6, "width": 405, "height": 609 },
+      "metres": { "width": 0.352, "height": 0.466, "below": 0.063, "slope": 0.36 },
+      "screens": {
+        "count": [
+          [-0.126388, 0.242005],
+          [-0.075178, 0.238755],
+          [-0.075178, 0.220755],
+          [-0.126388, 0.224005]
+        ]
+      }
+    },
+    "plant": {
+      "cell": { "x": 6, "y": 624, "width": 301, "height": 478 },
+      "metres": { "width": 0.334, "height": 0.508, "below": 0.023, "slope": 0.24 }
+    },
+    "laptop": {
+      "cell": { "x": 313, "y": 624, "width": 449, "height": 396 },
+      "metres": { "width": 0.39, "height": 0.285, "below": 0.059, "slope": 0.37 },
+      "screens": {
+        "screen": [
+          [-0.17627, 0.24397],
+          [0.110195, 0.26844],
+          [0.121024, 0.071423],
+          [-0.165441, 0.046953]
+        ]
+      }
+    },
+    "dog-sleep": {
+      "cell": { "x": 768, "y": 624, "width": 504, "height": 396 },
+      "metres": { "width": 0.56, "height": 0.3, "below": 0.14, "slope": 0.24 }
+    },
+    "snake": {
+      "cell": { "x": 1278, "y": 624, "width": 146, "height": 299 },
+      "metres": { "width": 0.139, "height": 0.263, "below": 0.022, "slope": 0.36 }
+    },
+    "bowl": {
+      "cell": { "x": 1430, "y": 624, "width": 377, "height": 293 },
+      "metres": { "width": 0.29, "height": 0.14, "below": 0.085, "slope": 0.47 }
+    },
+    "frame": {
+      "cell": { "x": 1813, "y": 624, "width": 220, "height": 282 },
+      "metres": { "width": 0.169, "height": 0.206, "below": 0.011, "slope": 0.24 }
+    },
+    "radio": {
+      "cell": { "x": 6, "y": 1108, "width": 227, "height": 239 },
+      "metres": { "width": 0.216, "height": 0.212, "below": 0.016, "slope": 0.24 }
+    },
+    "watch": {
+      "cell": { "x": 239, "y": 1108, "width": 149, "height": 231 },
+      "metres": { "width": 0.078, "height": 0.1, "below": 0.022, "slope": 0.5 },
+      "screens": {
+        "screen": [
+          [-0.016627, 0.062601],
+          [0.021597, 0.065287],
+          [0.02373, 0.015602],
+          [-0.014495, 0.012916]
+        ]
+      }
+    },
+    "fruit": {
+      "cell": { "x": 394, "y": 1108, "width": 276, "height": 221 },
+      "metres": { "width": 0.251, "height": 0.155, "below": 0.046, "slope": 0.38 }
+    },
+    "books": {
+      "cell": { "x": 676, "y": 1108, "width": 313, "height": 220 },
+      "metres": { "width": 0.298, "height": 0.157, "below": 0.052, "slope": 0.36 }
+    },
+    "mat": {
+      "cell": { "x": 995, "y": 1108, "width": 563, "height": 217 },
+      "metres": { "width": 0.512, "height": 0.101, "below": 0.096, "slope": 0.47 }
+    },
+    "plate": {
+      "cell": { "x": 1564, "y": 1108, "width": 357, "height": 204 },
+      "metres": { "width": 0.286, "height": 0.099, "below": 0.064, "slope": 0.47 }
+    },
+    "cup": {
+      "cell": { "x": 6, "y": 1353, "width": 213, "height": 201 },
+      "metres": { "width": 0.17, "height": 0.121, "below": 0.04, "slope": 0.47 }
+    },
+    "calendar": {
+      "cell": { "x": 225, "y": 1353, "width": 231, "height": 199 },
+      "metres": { "width": 0.165, "height": 0.126, "below": 0.016, "slope": 0.24 },
+      "screens": {
+        "tens": [
+          [-0.057321, 0.093832],
+          [0.000361, 0.095287],
+          [0.000361, 0.037287],
+          [-0.057321, 0.035832]
+        ],
+        "ones": [
+          [0.006328, 0.095437],
+          [0.064011, 0.096892],
+          [0.064011, 0.038892],
+          [0.006328, 0.037437]
+        ],
+        "month": [
+          [-0.057321, 0.028832],
+          [0.064011, 0.031892],
+          [0.064011, 0.007892],
+          [-0.057321, 0.004832]
+        ]
+      }
+    },
+    "headphones": {
+      "cell": { "x": 462, "y": 1353, "width": 303, "height": 193 },
+      "metres": { "width": 0.276, "height": 0.129, "below": 0.047, "slope": 0.46 }
+    },
+    "candle": {
+      "cell": { "x": 771, "y": 1353, "width": 113, "height": 189 },
+      "metres": { "width": 0.094, "height": 0.134, "below": 0.023, "slope": 0.4 },
+      "screens": {
+        "flame": [
+          [-0.008, 0.12],
+          [0.012, 0.12],
+          [0.012, 0.075],
+          [-0.008, 0.075]
+        ]
+      }
+    },
+    "medals": {
+      "cell": { "x": 890, "y": 1353, "width": 389, "height": 175 },
+      "metres": { "width": 0.278, "height": 0.079, "below": 0.046, "slope": 0.52 }
+    },
+    "notebook": {
+      "cell": { "x": 1285, "y": 1353, "width": 325, "height": 172 },
+      "metres": { "width": 0.283, "height": 0.085, "below": 0.064, "slope": 0.53 }
+    },
+    "spoon": {
+      "cell": { "x": 1616, "y": 1353, "width": 88, "height": 160 },
+      "metres": { "width": 0.063, "height": 0.065, "below": 0.049, "slope": 0.47 }
+    },
+    "cutlery": {
+      "cell": { "x": 1710, "y": 1353, "width": 134, "height": 160 },
+      "metres": { "width": 0.096, "height": 0.065, "below": 0.049, "slope": 0.47 }
+    },
+    "ball": {
+      "cell": { "x": 6, "y": 1560, "width": 202, "height": 135 },
+      "metres": { "width": 0.155, "height": 0.077, "below": 0.027, "slope": 0.5 }
+    },
+    "napkin": {
+      "cell": { "x": 214, "y": 1560, "width": 173, "height": 127 },
+      "metres": { "width": 0.157, "height": 0.065, "below": 0.05, "slope": 0.47 }
+    },
+    "keys": {
+      "cell": { "x": 393, "y": 1560, "width": 200, "height": 109 },
+      "metres": { "width": 0.143, "height": 0.042, "below": 0.036, "slope": 0.53 }
+    }
+  }
+}
