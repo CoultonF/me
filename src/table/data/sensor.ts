@@ -36,7 +36,10 @@ export function createSensor(changed: () => void, isStill: () => boolean) {
   let insulin: InsulinAPIResponse | undefined;
   let lookAt = now();
   let syncAt = nextSync(lookAt);
-  let awake = lookAt;
+  /** When the latest reading gets old, or too old to show. */
+  let expiresAt = Infinity;
+  /** In this device's own time, because the first answers may set `now()` forward. */
+  let awake = Date.now();
   let timer = 0;
   let pending: Promise<void> | undefined;
 
@@ -52,12 +55,11 @@ export function createSensor(changed: () => void, isStill: () => boolean) {
     const start = now();
     const sync = !insulin || start >= syncAt;
     if (sync) syncAt = nextSync(start);
+    const known = readings?.at(-1)?.at ?? -Infinity;
     const [answer, doses] = await Promise.all([
-      fetchJson<GlucoseAPIResponse>(current ? RECENT : TODAY_ADDRESSES.glucose).catch(() => null),
+      fetchJson<GlucoseAPIResponse>(start - known < 7200 ? RECENT : TODAY_ADDRESSES.glucose).catch(() => null),
       sync ? fetchJson<InsulinAPIResponse>(TODAY_ADDRESSES.insulin).catch(() => null) : null,
     ]);
-    // The first answers may have set the clock
-    if (!current) awake = now();
     if (doses) insulin = doses;
     let updated = false;
     if (answer) {
@@ -83,30 +85,24 @@ export function createSensor(changed: () => void, isStill: () => boolean) {
   function tick() {
     clearTimeout(timer);
     if (document.hidden) return;
-    const time = now();
-    if (time - awake >= 1800) {
+    if (Date.now() - awake >= 1_800_000) {
       location.reload();
       return;
     }
-    awake = time;
+    awake = Date.now();
+    const time = now();
     const minute = time - (time % 60);
-    if (time >= dial.now + 300 || time >= dial.dawn + DAY || (isStill() && minute > dial.now)) snapshot();
+    if (time >= Math.min(dial.now + 300, dial.dawn + DAY, expiresAt) || (isStill() && minute > dial.now)) snapshot();
     changed();
     if (!pending && time >= lookAt) startLook();
-    let next = Math.min(minute + 60, dial.now + 300, pending ? Infinity : lookAt);
-    // A still picture needs a wake-up when the ring or the number should disappear.
-    const latest = readings?.at(-1);
-    if (latest && isStill()) {
-      for (const age of [FRESH, REACH]) {
-        const expires = latest.at + age + 1;
-        if (expires > time) next = Math.min(next, expires);
-      }
-    }
+    const latest = readings?.at(-1)?.at ?? -Infinity;
+    expiresAt = [FRESH, REACH].map(age => latest + age + 1).find(at => at > time) ?? Infinity;
+    const next = Math.min(minute + 60, dial.now + 300, expiresAt, pending ? Infinity : lookAt);
     timer = window.setTimeout(tick, millisecondsUntil(next));
   }
 
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) awake = now();
+    if (document.hidden) awake = Date.now();
     tick();
   });
   // The first look does not wait for a tab in the background to be shown

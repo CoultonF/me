@@ -73,10 +73,10 @@ export function isFresh(reading: Reading | null, at: number) {
   return !!reading && at - reading.at <= FRESH;
 }
 
-/** For the watches, which cannot show that a number is old. */
-export function readingOnWatch(readings: readonly Reading[], at: number, live: boolean): Reading | null {
+/** The live reading, for whatever cannot show that a number is old. */
+export function freshReading(readings: readonly Reading[], at: number): Reading | null {
   const reading = readingAt(readings, at);
-  return live && !isFresh(reading, at) ? null : reading;
+  return isFresh(reading, at) ? reading : null;
 }
 
 /**

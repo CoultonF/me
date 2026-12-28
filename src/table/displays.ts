@@ -1,5 +1,5 @@
 /* Keeps the little pictures on the table up to date: the calendar, the laptop, the machine's counter and the watch. */
-import { readingOnWatch, type Reading } from './data/today';
+import { freshReading, readingAt, type Reading } from './data/today';
 import { createCanvas, loadFont, loadImage } from './dom';
 import laptopScreen from './scene/art/laptop-screen.webp?url';
 import type { Scene } from './scene/types';
@@ -44,7 +44,7 @@ export function createDisplays(scene: Scene, changed: () => void): Displays {
 
     const step = live ? 60 : 300;
     const moment = Math.floor(at / step) * step;
-    const glucose = readingOnWatch(readings, live ? at : moment, live)?.value ?? null;
+    const glucose = (live ? freshReading(readings, at) : readingAt(readings, moment))?.value ?? null;
     const faceNow = [moment, glucose].join();
     if (faceNow !== faceShows) {
       faceShows = faceNow;

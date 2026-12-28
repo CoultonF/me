@@ -1,5 +1,5 @@
 /* The time and glucose on the face, and three hours of sensor dots in Loop. */
-import { readingAt, readingOnWatch, type Reading, type Today } from '../../data/today';
+import { freshReading, readingAt, type Reading, type Today } from '../../data/today';
 import { RANGE, toneOf, trendOf } from '../../glucose';
 import { clamp } from '../../math';
 import { clock, DAY, dateLabel, dayOf, type Dial } from '../../time';
@@ -113,7 +113,7 @@ export function createGlucose(today: Today) {
       ];
     }
     clockAt = at;
-    here = readingOnWatch(today.readings, clockAt, live);
+    here = live ? freshReading(today.readings, clockAt) : readingAt(today.readings, clockAt);
     if (home) reset();
   }
   function visible() {
