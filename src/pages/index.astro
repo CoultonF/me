@@ -44,6 +44,10 @@ const dashboards = [
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
+    {/* Opening an object changes the address, not the page. Without this, Cloudflare counts a page view each time. */}
+    <script is:inline>
+      window.__cfBeacon = { spa: false };
+    </script>
     <link rel="preload" href={rubik} as="font" type="font/woff2" crossorigin />
     {Object.values(TODAY_ADDRESSES).map(href => <link rel="preload" href={href} as="fetch" crossorigin />)}
     {
