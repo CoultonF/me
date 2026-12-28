@@ -32,9 +32,7 @@ const brass: Alloy = ['#57321d', '#935224', '#cf8b39', '#f5bd62', '#ffe39b', '#f
   champagne: Alloy = ['#523624', '#91673c', '#c99f60', '#e4bf85', '#ffdfa3', '#fffae1'],
   steel: Alloy = ['#21353a', '#425953', '#819184', '#bac6a9', '#e0dfba', '#fff5d6'];
 
-function edition(
-  date: string,
-  nameKey: number,
+function mint(
   seed: number,
   die: Die,
   alloy: Alloy,
@@ -44,30 +42,23 @@ function edition(
   inner: string,
   size: number,
   angle: number,
-) {
-  const design: Design = { die, alloy, enamel, ground, outer, inner, size, seed, angle };
-  return { date, nameKey, design };
+): Design {
+  return { die, alloy, enamel, ground, outer, inner, size, seed, angle };
 }
 
-// Match the full event name without keeping a second list of place names.
-function keyOf(name: string) {
-  let key = 0;
-  for (const letter of name.toLowerCase()) key = (key * 31 + letter.codePointAt(0)!) >>> 0;
-  return key;
-}
-
-const editions = [
-  edition('2017-10-08', 2314876078, 0, 'towers', champagne, '#245080', '#3580c1', '#dfefed', '#173567', 0.72, -0.12),
-  edition('2018-05-27', 3446838311, 1, 'octagon', pewter, '#713033', '#b73232', '#ffe6a4', '#6f202a', 0.86, 0.09),
-  edition('2019-06-16', 1677991047, 2, 'rock', steel, '#174945', '#247f77', '#ffe9b9', '#143f4e', 0.86, -0.03),
-  edition('2023-05-14', 2630827039, 3, 'dahlia', copper, '#7e283e', '#cf4060', '#ffd4b2', '#7d2647', 0.72, -0.08),
-  edition('2023-06-18', 1677991047, 4, 'shield', brass, '#234a38', '#2e5949', '#ffc35a', '#972f23', 0.86, 0.12),
-  edition('2024-05-12', 2630827039, 5, 'petal', champagne, '#4e3462', '#9a5685', '#ffca90', '#5b385d', 0.72, 0.07),
-  edition('2024-05-26', 3446838311, 6, 'buckle', copper, '#582d27', '#a33a25', '#ffd68a', '#273e4c', 1, -0.11),
-  edition('2025-10-12', 1217689630, 7, 'port', pewter, '#1b3857', '#1d517c', '#edead1', '#b1373b', 0.86, 0.04),
-  edition('2026-05-24', 4141232531, 8, 'arch', champagne, '#104454', '#178995', '#ffdf93', '#c34431', 0.86, 0.09),
-  edition('2026-09-27', 3060698304, 9, 'mint', brass, '#162f47', '#b82e29', '#ffbd48', '#222f40', 1, -0.09),
-];
+// By race day.
+const editions = new Map([
+  ['2017-10-08', mint(0, 'towers', champagne, '#245080', '#3580c1', '#dfefed', '#173567', 0.72, -0.12)],
+  ['2018-05-27', mint(1, 'octagon', pewter, '#713033', '#b73232', '#ffe6a4', '#6f202a', 0.86, 0.09)],
+  ['2019-06-16', mint(2, 'rock', steel, '#174945', '#247f77', '#ffe9b9', '#143f4e', 0.86, -0.03)],
+  ['2023-05-14', mint(3, 'dahlia', copper, '#7e283e', '#cf4060', '#ffd4b2', '#7d2647', 0.72, -0.08)],
+  ['2023-06-18', mint(4, 'shield', brass, '#234a38', '#2e5949', '#ffc35a', '#972f23', 0.86, 0.12)],
+  ['2024-05-12', mint(5, 'petal', champagne, '#4e3462', '#9a5685', '#ffca90', '#5b385d', 0.72, 0.07)],
+  ['2024-05-26', mint(6, 'buckle', copper, '#582d27', '#a33a25', '#ffd68a', '#273e4c', 1, -0.11)],
+  ['2025-10-12', mint(7, 'port', pewter, '#1b3857', '#1d517c', '#edead1', '#b1373b', 0.86, 0.04)],
+  ['2026-05-24', mint(8, 'arch', champagne, '#104454', '#178995', '#ffdf93', '#c34431', 0.86, 0.09)],
+  ['2026-09-27', mint(9, 'mint', brass, '#162f47', '#b82e29', '#ffbd48', '#222f40', 1, -0.09)],
+]);
 
 function sizeOf(distance: string) {
   if (distance === 'Marathon') return 1;
@@ -81,10 +72,12 @@ function sizeOf(distance: string) {
   return 1;
 }
 
+/** A race without a die of its own borrows the colours of another and gets a sunrise. */
 export function designFor({ name, date, distance }: Race): Design {
-  const nameKey = keyOf(name);
-  const match = editions.find(entry => entry.date === date && entry.nameKey === nameKey);
-  if (match) return match.design;
-  const { design } = editions[nameKey % editions.length]!;
-  return { ...design, die: 'sunrise', size: sizeOf(distance) };
+  const own = editions.get(date);
+  if (own) return own;
+  const borrowed = [...editions.values()];
+  let key = 0;
+  for (const letter of name) key = (key * 31 + letter.codePointAt(0)!) >>> 0;
+  return { ...borrowed[key % borrowed.length]!, die: 'sunrise', size: sizeOf(distance) };
 }
