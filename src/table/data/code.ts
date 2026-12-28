@@ -35,15 +35,17 @@ export interface Code {
   readonly total: number;
   readonly longestStreak: number;
   readonly languages: readonly { readonly name: string; readonly percent: number }[];
-  /** Pushed to within two years of the newest push, newest first. */
+  /** The newest push first. */
   readonly repositories: readonly Repository[];
 }
 
-const TWO_YEARS = 2 * 365 * 24 * 3600;
+/** Public, but a family matter and not a project. */
+const PERSONAL = new Set(['fraser-ever-after']);
 
 export function toCode(answer: CodeAPIResponse): Code {
   const pushes = answer.recentEvents.filter(({ type }) => type === 'push');
   const repositories = answer.repos
+    .filter(({ name }) => !PERSONAL.has(name))
     .map(({ name, fullName, description, url, language, stars, forks, pushedAt }): Repository => {
       // A push event can be newer than the date on the repository itself
       const times = pushes.filter(({ repo }) => repo === fullName).map(({ timestamp }) => toMoment(timestamp));
@@ -51,12 +53,11 @@ export function toCode(answer: CodeAPIResponse): Code {
       return { name, description, url, language, stars, forks, pushedAt: Math.max(0, ...times) };
     })
     .toSorted((a, b) => b.pushedAt - a.pushedAt);
-  const newest = repositories[0]?.pushedAt ?? 0;
   return {
     days: answer.contributions.toSorted((a, b) => a.date.localeCompare(b.date)),
     total: answer.totalContributions,
     longestStreak: answer.longestStreak,
     languages: answer.languages.map(({ language, percentage }) => ({ name: language, percent: percentage })),
-    repositories: repositories.filter(({ pushedAt }) => pushedAt > newest - TWO_YEARS),
+    repositories,
   };
 }
