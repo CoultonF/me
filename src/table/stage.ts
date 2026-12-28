@@ -1,4 +1,5 @@
 import type { Day } from './day';
+import type { Dial } from './time';
 
 /** Where something lies on the screen, in CSS pixels. */
 export interface Box {
@@ -10,6 +11,11 @@ export interface Box {
 
 /** A close-up: what an object on the table opens into. */
 export interface Stage {
+  /** A dish is made again before opening if its day has changed. */
+  readonly snapshot?: Dial;
+  dispose?(): void;
+  /** A minute passed or new readings arrived while open. */
+  tick?(): void;
   /** Fills the close-up. Runs once, before the first `open`, with the element already laid out but not visible. */
   mount(root: HTMLElement): void;
   /**

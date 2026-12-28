@@ -19,6 +19,7 @@ export interface Host {
   readonly openStage: StageId | null;
   isShown(id: StageId): boolean;
   open(id: StageId, options?: { sub?: string; door?: HTMLElement }): Promise<void>;
+  tick(): void;
   close(): void;
   /** Fetches a close-up ahead of time. */
   prepare(id: StageId): void;
@@ -202,7 +203,8 @@ export function createHost(container: HTMLElement, day: Day, events: HostEvents)
     setAddress(id, sub, from !== null);
   }
 
-  async function open(id: StageId, { sub = '', door: from }: { sub?: string; door?: HTMLElement } = {}) {
+  async function open(id: StageId, options: { sub?: string; door?: HTMLElement } = {}): Promise<void> {
+    const { sub = '', door: from } = options;
     if (current?.id === id) {
       turn++;
       current.stage.route?.(sub);
@@ -215,8 +217,7 @@ export function createHost(container: HTMLElement, day: Day, events: HostEvents)
       events.waiting(id);
       try {
         target = await load(id);
-      } catch (error) {
-        console.error(error);
+      } catch {
         if (mine === turn) {
           events.waiting(null);
           events.failed(id);
@@ -228,7 +229,16 @@ export function createHost(container: HTMLElement, day: Day, events: HostEvents)
     }
     await goingBack;
     while (!hasSize()) await new Promise(done => addEventListener('resize', done, { once: true }));
-    if (mine === turn) show(target, sub, from ?? null);
+    if (mine !== turn) return;
+    if (target.stage.snapshot && target.stage.snapshot !== day.dial) {
+      if (leaving === target) finishLeaving?.();
+      target.stage.dispose?.();
+      target.dialog.remove();
+      built.delete(id);
+      loading.delete(id);
+      return open(id, options);
+    }
+    show(target, sub, from ?? null);
   }
 
   function close() {
@@ -352,6 +362,7 @@ export function createHost(container: HTMLElement, day: Day, events: HostEvents)
     },
     isShown: id => current?.id === id || leaving?.id === id,
     open,
+    tick: () => current?.stage.tick?.(),
     close,
     prepare: id => {
       load(id).catch(() => {});

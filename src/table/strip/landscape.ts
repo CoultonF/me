@@ -28,7 +28,8 @@ export function landscape(
   const { path, fill, poly, line, oval, rect } = brushes(g);
   const rand = createRandom(182);
   const year = YEAR[day.season];
-  const sun = Array.from({ length: w + 1 }, (_, x) => day.sunAt(day.dial.at((DAY * x) / w)).altitude);
+  const dial = today?.dial ?? day.dial;
+  const sun = Array.from({ length: w + 1 }, (_, x) => day.sunAt(dial.at((DAY * x) / w)).altitude);
 
   // Pick the nearest open spot to solar noon or the middle of the night.
   function clearOfMeals(x: number, radius: number) {
@@ -271,7 +272,7 @@ export function landscape(
   sky();
   hill();
   forest();
-  const flakes = paintClouds(g, layout, day.dial, today?.insulin, ground, rand);
+  const flakes = paintClouds(g, layout, dial, today?.insulin, ground);
   g.save();
   g.beginPath();
   g.rect(0, 2, w, h - 2);

@@ -1,5 +1,4 @@
 /* A day cut from paper along the window sill. */
-import type { Today } from './data/today';
 import type { Day } from './day';
 import { loadFont } from './dom';
 import { createLoop } from './loop';
@@ -10,18 +9,14 @@ import { createRidge, paintTrail } from './strip/ridge';
 import { createWalk } from './strip/walk';
 import './strip.css';
 
-export interface Strip {
-  show(at: number, playing: boolean): void;
-  setToday(today: Today | null): void;
-  resize(): void;
-  repaint(): void;
-}
-
-export function createStrip(root: HTMLElement, day: Day): Strip {
-  let today: Today | null = null;
-  let { at, playing } = day.film;
-  let resting = false;
+export function createStrip(root: HTMLElement, day: Day) {
+  const { film, data } = day;
+  let today = data.current;
+  let dial = today?.dial ?? day.dial;
+  let { at, playing, live } = film;
+  let pending = false;
   let draw: ReturnType<typeof createWalk> | undefined;
+  const motion = { phase: 0, elapsed: 0 };
   const loop = createLoop(
     (dt, now) => draw?.(at, playing, dt, now) ?? false,
     () => !day.openStage,
@@ -30,9 +25,10 @@ export function createStrip(root: HTMLElement, day: Day): Strip {
   const trail = document.createElement('canvas');
 
   function repaint() {
-    if (!root.clientWidth || !root.clientHeight) return;
-    const size = layout(root, day.dial);
-    const ridge = createRidge(size, day.dial, today?.readings ?? []);
+    pending = !!day.openStage || !root.clientWidth || !root.clientHeight;
+    if (pending) return;
+    const size = layout(root, dial);
+    const ridge = createRidge(size, dial, today?.readings ?? []);
     ui.place(size, ridge.ground);
     // Leave space for the balloon to clear even a meal above a high peak.
     size.pad += Math.ceil(Math.max(0, ...ui.discs.map(disc => -2 - disc.y)));
@@ -45,29 +41,30 @@ export function createStrip(root: HTMLElement, day: Day): Strip {
       ui.discs.map(disc => disc.x),
       today,
     );
-    draw = createWalk(day, ui, size, ridge, layer(ui.front, size), trail, background, today);
+    draw = createWalk(day, ui, size, ridge, layer(ui.front, size), trail, background, today, motion);
     draw(at, playing, 0, performance.now());
     loop.wake();
   }
 
-  function setToday(value: Today | null) {
-    today = value;
-    ui.setToday(today);
-    repaint();
-  }
-
-  function show(time: number, on: boolean) {
-    if (time === at && on === playing && !resting && !day.openStage) return;
-    resting = day.openStage !== null;
-    if (at !== time || playing !== on) {
-      at = time;
-      playing = on;
-      ui.update(at, playing);
+  function show() {
+    const time = film.at;
+    const refresh = dial !== day.dial;
+    if (!refresh && !pending && at === time && playing === film.playing && live === film.live) return;
+    at = time;
+    playing = film.playing;
+    live = film.live;
+    if (refresh) {
+      today = data.current;
+      dial = today?.dial ?? day.dial;
+      ui.setToday(today);
     }
-    if (!resting) loop.wake();
+    ui.update(at, playing);
+    if (refresh || pending) repaint();
+    loop.wake();
   }
 
-  setToday(null);
+  ui.setToday(today);
+  ui.update(at, playing);
   void loadFont('700 16px Rubik').then(loop.wake);
-  return { show, setToday, resize: repaint, repaint };
+  return { show, repaint };
 }

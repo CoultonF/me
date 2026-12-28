@@ -109,8 +109,7 @@ interface Aim {
 
 type Weather = Pick<SceneState, 'clouds' | 'weather' | 'rainbow'>;
 
-export type Moment = Weather &
-  Pick<SceneState, 'at' | 'hour' | 'season' | 'turning' | 'sun' | 'moon' | 'lamp' | 'azimuth'>;
+export type Moment = Weather & Pick<SceneState, 'hour' | 'season' | 'turning' | 'sun' | 'moon' | 'lamp' | 'azimuth'>;
 
 export interface Outdoors {
   readonly leaf: Leaf;
@@ -118,6 +117,7 @@ export interface Outdoors {
   readonly nextLeaf: Leaf;
   /** The moment a close-up asked for, or null while the day itself is on. */
   readonly visited: number | null;
+  setDate(date: string): void;
   turnLeaf(): void;
   visit(at: number | null): void;
   /** Ends a turn right away, for when the window is about to be covered. */
@@ -133,9 +133,9 @@ const HALF_YEAR = 182;
 const FLURRY_SECONDS = 5;
 
 export function createOutdoors(dial: Dial): Outdoors {
-  const today = dayOf(dial.now);
-  const year = Number(today.slice(0, 4));
-  const calendar = createCalendar(today);
+  let today = dayOf(dial.now);
+  let year = Number(today.slice(0, 4));
+  let calendar = createCalendar(today);
   let page = 0;
   let visited: number | null = null;
   /** Coming back from a visit is as quick as going there. A new season takes its time. */
@@ -216,6 +216,12 @@ export function createOutdoors(dial: Dial): Outdoors {
     get visited() {
       return visited;
     },
+    setDate(date) {
+      today = date;
+      year = Number(date.slice(0, 4));
+      calendar = createCalendar(today);
+      page = 0;
+    },
     turnLeaf() {
       page = (page + 1) % calendar.length;
       quick = false;
@@ -268,7 +274,6 @@ export function createOutdoors(dial: Dial): Outdoors {
       const moon = moonAt(visited !== null && !from ? visited : momentOf(dayFrom(moonDay), hour));
       const azimuth = azimuthAt(season, hour);
       return {
-        at,
         // A turning window shows other hours, but things in the room go by the film's own
         hour: visited === null ? goal.hour : hour,
         season,

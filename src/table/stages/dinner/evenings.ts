@@ -25,10 +25,10 @@ function evening(date: string, readings: readonly Reading[], { now = Infinity, c
 
 export type Evening = ReturnType<typeof evening> & ({ kind: 'served'; dose: Bolus | null } | { kind: 'eaten' });
 
-export function lastDinner({ meals, readings }: Today, now: number): Evening {
+export function lastDinner({ meals, readings, dial }: Today): Evening {
   const { at, units } = meals.dinner;
   return {
-    ...evening(dayOf(at), readings, { now }),
+    ...evening(dayOf(at), readings, { now: dial.now }),
     kind: 'served',
     dose: units !== null && units > 0 ? { at, units } : null,
   };

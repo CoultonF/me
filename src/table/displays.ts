@@ -4,21 +4,18 @@ import { createCanvas, loadFont, loadImage } from './dom';
 import laptopScreen from './scene/art/laptop-screen.webp?url';
 import type { Scene } from './scene/types';
 import { createWatchFace, drawSmallScreens, drawWatchFace, type SmallScreens } from './small-screens';
-import type { Dial } from './time';
 
 interface Shown extends Pick<SmallScreens, 'day' | 'season' | 'count'> {
   /** The moment the film shows. */
   readonly at: number;
+  readonly live: boolean;
   readonly readings: readonly Reading[];
 }
 
 /** Paints again what has changed since the last call. */
 export type Displays = (shown: Shown) => void;
 
-/** The watch moves on five minutes at a time, as the glucose sensor does. */
-const STEP = 300;
-
-export function createDisplays(scene: Scene, dial: Dial, changed: () => void): Displays {
+export function createDisplays(scene: Scene, changed: () => void): Displays {
   const sheet = createCanvas(1024, 512);
   const face = createWatchFace();
   let laptop: HTMLImageElement | null = null;
@@ -37,7 +34,7 @@ export function createDisplays(scene: Scene, dial: Dial, changed: () => void): D
     changed();
   });
 
-  return ({ at, day, season, count, readings }) => {
+  return ({ at, live, day, season, count, readings }) => {
     const sheetNow = [day, season, count, laptop !== null].join();
     if (sheetNow !== sheetShows) {
       sheetShows = sheetNow;
@@ -45,9 +42,9 @@ export function createDisplays(scene: Scene, dial: Dial, changed: () => void): D
       scene.setSmallScreens(sheet);
     }
 
-    const isNow = Math.abs(at - dial.now) < STEP;
-    const moment = isNow ? dial.now : Math.floor(at / STEP) * STEP;
-    const glucose = readingAt(readings, moment)?.value ?? null;
+    const step = live ? 60 : 300;
+    const moment = Math.floor(at / step) * step;
+    const glucose = readingAt(readings, live ? at : moment)?.value ?? null;
     const faceNow = [moment, glucose].join();
     if (faceNow !== faceShows) {
       faceShows = faceNow;

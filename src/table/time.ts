@@ -10,6 +10,14 @@ const HOUR = 3600;
 
 export const DAY = 24 * HOUR;
 
+export function now(): number {
+  return Math.floor(Date.now() / 1000);
+}
+
+export function millisecondsUntil(at: number): number {
+  return at * 1000 - Date.now();
+}
+
 const MONTHS = [
   'January',
   'February',

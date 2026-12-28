@@ -1,5 +1,5 @@
 /* The windowsill radio follows the film through one day in four minutes. */
-import type { Reading } from './data/today';
+import type { Today, Reading } from './data/today';
 import type { SoundName } from './day';
 import { createLoop, type Loop } from './loop';
 import { clamp } from './math';
@@ -13,9 +13,9 @@ export interface Sound {
   readonly musicOn: boolean;
   toggleMusic(): void;
   /** Where the film is, several times a second. The music follows it. */
-  follow(at: number, playing: boolean): void;
+  follow(at: number, playing: boolean, live: boolean): void;
   /** The day's glucose, which is the melody. */
-  setReadings(readings: readonly Reading[]): void;
+  setReadings(today: Today): void;
   /** Small sounds of the table. Silent unless the music is on, except the radio's switch. */
   play(name: SoundName, strength?: number): void;
 }
@@ -46,6 +46,7 @@ export function createSound(dial: Dial, onToggle: (on: boolean) => void): Sound 
   let score: Score | undefined;
   let position = 0;
   let moving = true;
+  let independent = true;
   let seeking = false;
   let next = 0;
   let when = 0;
@@ -118,7 +119,8 @@ export function createSound(dial: Dial, onToggle: (on: boolean) => void): Sound 
     if (!record || !mixer || document.hidden) return false;
     const time = mixer.context.currentTime;
     if (seeking && time - record.start < 0.1) return true;
-    if (seeking || when < time - 0.11) start(mixer, time, 0.22);
+    if (seeking || (!independent && when < time - 0.11)) start(mixer, time, 0.22);
+    else if (when < time - 0.11) when = time;
     while (when <= time + 0.2) {
       score ??= createScore(dial, readings);
       record.playBeat(score, next, Math.max(time, when), moving ? undefined : score[Math.floor(position)]);
@@ -128,10 +130,18 @@ export function createSound(dial: Dial, onToggle: (on: boolean) => void): Sound 
     return true;
   }
 
-  function follow(at: number, playing: boolean) {
+  function follow(at: number, playing: boolean, live: boolean) {
     if (!Number.isFinite(at)) return;
     const previous = position;
-    position = wrap((at - dial.start) / STEP);
+    position = dial.along(at) / STEP;
+    if (live !== independent) {
+      independent = live;
+      seeking = true;
+    }
+    if (live) {
+      moving = true;
+      return;
+    }
     if (playing && !moving) seeking = true;
     moving = playing;
     if (!record || !mixer || seeking) return;
@@ -187,8 +197,9 @@ export function createSound(dial: Dial, onToggle: (on: boolean) => void): Sound 
     },
     toggleMusic,
     follow,
-    setReadings(nextReadings) {
-      readings = nextReadings;
+    setReadings(today) {
+      dial = today.dial;
+      readings = today.readings;
       score = undefined;
     },
     play,

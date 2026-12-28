@@ -22,7 +22,8 @@ type Gesture = { id: number } & (
 );
 
 export async function createStage(day: Day): Promise<Stage> {
-  const latest = lastDinner(await day.data.today(), day.dial.now);
+  const today = await day.data.today();
+  const latest = lastDinner(today);
   const pictures = [illustrate(latest)];
   let root: HTMLElement;
   let buttons: ReturnType<typeof controls>;
@@ -191,7 +192,7 @@ export async function createStage(day: Day): Promise<Stage> {
     const week = await day.data.week().catch(() => null);
     if (!week || signal.aborted) return;
     loaded = true;
-    const earlier = earlierDinners(week, latest.date, day.dial.start).map(illustrate);
+    const earlier = earlierDinners(week, latest.date, today.dial.start).map(illustrate);
     pictures.unshift(...earlier);
     current += earlier.length;
     position += earlier.length;
@@ -206,6 +207,8 @@ export async function createStage(day: Day): Promise<Stage> {
   }
 
   return {
+    snapshot: today.dial,
+    dispose: () => loop.dispose(),
     mount(element) {
       root = element;
       buttons = controls(root, { turn, settle, drip: () => day.play('drip', 0.42) });

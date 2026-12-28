@@ -2,7 +2,7 @@
 import { readingAt, type Reading, type Today } from '../../data/today';
 import { RANGE, toneOf, trendOf } from '../../glucose';
 import { clamp } from '../../math';
-import { clock, dateLabel, dayOf, type Dial } from '../../time';
+import { clock, DAY, dateLabel, dayOf, type Dial } from '../../time';
 import { BLUE, box, circle, GREEN, label, line, ORANGE, symbol, type Pen } from './drawing';
 
 const COLOURS = { in: GREEN, low: '#ff514d', high: '#ffb837' };
@@ -90,7 +90,8 @@ function drawGraph(
   }
 }
 
-export function createGlucose(today: Today, dial: Dial) {
+export function createGlucose(today: Today) {
+  let { dial } = today;
   let history = today.readings;
   let clockAt = dial.now;
   let here: Reading | null = null;
@@ -101,10 +102,19 @@ export function createGlucose(today: Today, dial: Dial) {
     selected = here;
     edge = here?.at ?? clockAt;
   }
-  function sync(at: number) {
-    clockAt = Math.abs(at - dial.now) <= 300 ? dial.now : at;
+  function sync(next: Today, at: number) {
+    const home = atHome();
+    if (next !== today) {
+      today = next;
+      dial = today.dial;
+      history = [
+        ...history.filter(point => point.at > dial.now - 7 * DAY && point.at <= dial.start),
+        ...today.readings,
+      ];
+    }
+    clockAt = at;
     here = readingAt(today.readings, clockAt);
-    reset();
+    if (home) reset();
   }
   function visible() {
     return history.filter(({ at }) => at >= edge - SPAN && at <= edge);
@@ -143,14 +153,14 @@ export function createGlucose(today: Today, dial: Dial) {
       edge = next.at;
     }
     const at = edge - ((RIGHT - clamp(px, LEFT, RIGHT)) / (RIGHT - LEFT)) * SPAN;
-    const point = readingAt(visible(), at, history.at(-1));
+    const point = readingAt(visible(), at);
     if (!hop && (!point || point.at === selected?.at)) return false;
     selected = point ?? readingAt(history, edge);
     return true;
   }
 
   function describe() {
-    const at = selected?.at ?? clockAt;
+    const at = atHome() ? clockAt : (selected?.at ?? clockAt);
     const insulin = today.insulin.delivered.some(
       (units, i) => units > 0 && dial.start + i * 300 >= edge - SPAN && dial.start + i * 300 <= edge,
     );

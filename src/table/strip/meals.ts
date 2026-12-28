@@ -15,6 +15,7 @@ const ART = {
 };
 
 export interface Disc {
+  key: keyof typeof ART;
   name: string;
   button: HTMLButtonElement;
   at: number;
@@ -28,14 +29,15 @@ export function createMeals({ meals }: Today, jump: (at: number) => void, settle
     const button = el('button.food', {
       type: 'button',
       'aria-label': name + ' at ' + clock(at),
-      onclick: () => jump(at),
+      onclick: () => jump(item.at),
       ontransitionend: settled,
     });
     button.innerHTML =
       '<svg aria-hidden="true" viewBox="0 0 32 32" stroke-linecap="round" stroke-linejoin="round">' +
       ART[key] +
       '</svg>';
-    return { button, name, at, x: 0, y: -2 };
+    const item: Disc = { button, key, name, at, x: 0, y: -2 };
+    return item;
   }
   return [disc('coffee', 'Coffee'), disc('lunch', 'Lunch'), disc('dinner', 'Dinner')];
 }

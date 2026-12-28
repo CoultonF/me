@@ -1,5 +1,6 @@
 /* The valley, shadow map, room and objects, in painting order. */
 import { clamp, lerp, smooth } from '../math';
+import { hourOf } from '../time';
 import type { Season } from '../seasons';
 import type { SceneState } from './types';
 import { look } from './look';
@@ -62,7 +63,7 @@ function outside(frame: Frame, next: Season, mix: number, near: number, snow: nu
   const { brush, uniforms, textures, state, light } = frame;
   const { gl, use, shape, points } = brush;
   const { sun, hour, weather } = state;
-  const train = trainAt(hour);
+  const train = trainAt(hourOf(state.traffic));
   const ski = snow * smooth(-3, -8, sun.altitude) * (hour > 12 ? 1 - smooth(21.4, 21.7, hour) : 0);
   shape('full');
   use('valley', uniforms, textures, {

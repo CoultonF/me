@@ -87,8 +87,8 @@ function lettering(face: Lettered, value: number, trend: Trend | null = null): G
   return [...word(face), ...digits];
 }
 
-export function layout({ readings, meals: { lunch }, insulin }: Today, now: number) {
-  const current = readingAt(readings, now);
+export function layout({ dial, readings, meals: { lunch }, insulin }: Today) {
+  const current = readingAt(readings, dial.now);
   const labels: Label[] = [];
   const needed: string[] = [];
   const main: Record<Lettered, Map<number, Pose>> = { lunch: new Map(), now: new Map(), loop: new Map() };
