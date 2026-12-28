@@ -401,6 +401,9 @@ export function layTable(): Day {
     else if (Date.now() - leftAt > 30 * MINUTE) location.reload();
   });
 
+  // The picture frame has the same two links, and these cannot be seen
+  for (const link of table.querySelectorAll<HTMLElement>('.words a')) link.tabIndex = -1;
+
   const numbers = fetchToday();
   awaitPicture();
   layOut();

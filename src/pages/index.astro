@@ -46,21 +46,51 @@ const dashboards = [
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="preload" href={rubik} as="font" type="font/woff2" crossorigin />
     {Object.values(TODAY_ADDRESSES).map(href => <link rel="preload" href={href} as="fetch" crossorigin />)}
-    {[objects, normals, gloss, valley, mask].map(href => <link rel="preload" href={href} as="image" type="image/webp" />)}
+    {
+      [objects, normals, gloss, valley, mask].map(href => (
+        <link rel="preload" href={href} as="image" type="image/webp" />
+      ))
+    }
     <noscript>
       <style is:inline>
-        .words {
-          position: absolute;
-          inset: 0;
-          overflow: auto;
-          padding: 2rem max(1.25rem, 50vw - 19rem);
+        /* Without scripts there is no table, only its words and links. */
+        :root {
           background: #f7f4ec;
+        }
+        :root body {
+          height: auto;
+          overflow: auto;
           color: #152036;
+        }
+        :root .ways {
+          position: static;
+          clip-path: none !important;
+          pointer-events: auto !important;
+        }
+        :root #film {
+          position: static;
+          background: none;
           touch-action: auto;
-          user-select: text;
+          user-select: auto;
+          -webkit-user-select: auto;
+        }
+        #film #scene,
+        #film #strip {
+          display: none;
+        }
+        #film .words {
+          position: static;
+          width: auto;
+          height: auto;
+          padding: 1.5rem max(1.25rem, 50vw - 19rem) 3rem;
+          clip-path: none;
+          white-space: normal;
         }
         .words > * + * {
           margin-top: 1rem;
+        }
+        :root body a:focus-visible {
+          outline: 3px solid #1f4588 !important;
         }
       </style>
     </noscript>
@@ -82,7 +112,7 @@ const dashboards = [
       <div id="strip"></div>
       <section class="words vh">
         <h2>{NAME}</h2>
-        <p><em>{TAGLINE}</em></p>
+        <p>{TAGLINE}</p>
         {ABOUT.map(text => <p>{text}</p>)}
         <p><a href={LINKS.github}>GitHub</a> <a href={LINKS.linkedin}>LinkedIn</a></p>
       </section>
