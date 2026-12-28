@@ -1,0 +1,40 @@
+/* The controls lie over the painted machine. */
+#stage-code .inside {
+  background: #805639;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+#stage-code canvas {
+  position: absolute;
+  pointer-events: none;
+}
+#stage-code .control {
+  position: absolute;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 14px;
+  touch-action: none;
+  cursor: pointer;
+}
+#stage-code .calendar {
+  cursor: crosshair;
+}
+#stage-code .pull {
+  cursor: grab;
+  border-radius: 45%;
+}
+#stage-code .pull:active {
+  cursor: grabbing;
+}
+#stage-code .tag {
+  position: absolute;
+  pointer-events: none;
+  transform: translate(-50%, -50%) rotate(-2deg);
+  max-width: calc(100% - 26px);
+}
+#stage-code .tag b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
