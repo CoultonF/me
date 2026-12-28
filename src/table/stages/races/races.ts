@@ -5,8 +5,9 @@ import { createLoop } from '../../loop';
 import { clamp, ease } from '../../math';
 import type { Box, Stage } from '../../stage';
 import { momentOf } from '../../time';
-import { createMedal, drawMedal, type Layout, type Origin, type Medal, type Pose } from './medal';
+import { drawMedal, type Layout, type Origin, type Pose } from './medal';
 import { advance, moving, opening, startMotion } from './motion';
+import { loadCollection, type Pendant } from './pictures';
 import { description } from './results';
 import { layTray } from './tray';
 import './races.css';
@@ -29,8 +30,11 @@ function origin(box: Box): Origin {
 }
 
 export async function createStage(day: Day): Promise<Stage> {
-  const [races] = await Promise.all([day.data.races(), loadFont('750 32px Rubik')]);
-  const medals = races.map(createMedal);
+  const [collection] = await Promise.all([
+    loadCollection(day.data.races(), () => loop.wake()),
+    loadFont('750 32px Rubik'),
+  ]);
+  const { races, medals, minis } = collection;
   const tray = el('canvas.case', { 'aria-hidden': 'true' });
   const sheet = el('canvas.pendant', { 'aria-hidden': 'true' });
   const g = context2d(sheet);
@@ -43,7 +47,8 @@ export async function createStage(day: Day): Promise<Stage> {
   let trayLayout: ReturnType<typeof layTray>;
   let from: Origin;
   let active = -1;
-  let previous: { medal: Medal; pose: Pose } | null = null;
+  let current: Pendant | undefined;
+  let previous: { medal: Pendant; pose: Pose } | null = null;
   let direction = 1;
   let motion = startMotion(true, direction);
   let grab: Grab | null = null;
@@ -53,15 +58,15 @@ export async function createStage(day: Day): Promise<Stage> {
   function layOut() {
     const width = root.clientWidth,
       height = root.clientHeight,
-      ratio = Math.min(2, window.devicePixelRatio || 1);
+      // Every pixel of a phone. Larger screens get two per side, as in the other close-ups
+      ratio = Math.min(width * height * 9 <= 4_000_000 ? 3 : 2, window.devicePixelRatio || 1);
     if (layout && width === layout.width && height === layout.height && ratio === layout.ratio) return;
     sheet.width = Math.round(width * ratio);
     sheet.height = Math.round(height * ratio);
     g.setTransform(ratio, 0, 0, ratio, 0, 0);
-    trayLayout = layTray(tray, medals, buttons, width, height, ratio);
+    trayLayout = layTray(tray, medals, minis, buttons, width, height, ratio);
     const span = Math.min(width * 0.817, trayLayout.top * 0.749, 615);
     layout = { width, height, ratio, span, cy: trayLayout.top * 0.568 };
-    for (const medal of medals) medal.faces.clear();
   }
 
   function paint(dt: number) {
@@ -74,14 +79,14 @@ export async function createStage(day: Day): Promise<Stage> {
     if (previous && motion.pass < 1) {
       drawMedal(g, previous.medal, layout, light, previous.pose, ease(motion.pass * 1.45), -direction, 1, from, null);
     } else previous = null;
-    const medal = medals[active];
-    if (medal) {
+    if (current) {
       const progress = 1 - ease((motion.pass - 0.18) / 0.82);
-      drawMedal(g, medal, layout, light, motion, progress, direction, show, from, grip);
+      drawMedal(g, current, layout, light, motion, progress, direction, show, from, grip);
     }
     tray.style.transform = `translateY(${(1 - show) * (height - trayLayout.top)}px)`;
     tray.style.opacity = String(show);
     tray.style.filter = light.night > 0.01 ? `brightness(${1 - 0.3 * light.night})` : '';
+    sheet.style.filter = light.night > 0.01 ? `${tray.style.filter} sepia(${0.2 * light.night})` : '';
     return moving(motion, held);
   }
 
@@ -116,18 +121,16 @@ export async function createStage(day: Day): Promise<Stage> {
   function select(index: number, how: 'open' | 'route' | 'pick', sign = 0) {
     if (how !== 'open' && index === active) return;
     release();
-    const last = medals[active];
-    previous = how === 'open' || !last ? null : { medal: last, pose: motion };
-    for (const medal of medals) if (medal !== last) medal.faces.clear();
+    previous = how === 'open' || !current ? null : { medal: current, pose: motion };
     direction = sign || (index > active ? 1 : -1);
     active = index;
     motion = startMotion(how === 'open', direction);
-    const medal = medals[index];
-    if (medal) {
-      day.visit(momentOf(medal.race.date, 8.5));
-      if (how === 'pick') day.setAddress('races', medal.race.date);
+    current = collection.select(index);
+    if (current) {
+      day.visit(momentOf(current.race.date, 8.5));
+      if (how === 'pick') day.setAddress('races', current.race.date);
       announce();
-      day.play('medal', 0.96 - medal.design.size * 0.48);
+      day.play('medal', 0.96 - current.size * 0.48);
     } else {
       motion.peek = false;
       motion.angle = motion.velocity = 0;
@@ -246,6 +249,7 @@ export async function createStage(day: Day): Promise<Stage> {
     close(now) {
       listeners?.abort();
       release();
+      collection.select(-1);
       previous = null;
       loop.stop();
       if (now || isStill()) return 0;
