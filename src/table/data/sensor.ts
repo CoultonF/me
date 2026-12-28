@@ -13,8 +13,9 @@ export const TODAY_ADDRESSES = {
 const RECENT = '/api/health/glucose?range=2h';
 const nextSync = (at: number) => (Math.floor((at - 120) / 900) + 1) * 900 + 120;
 
+/** The next reading is usually here six minutes after the last one, whatever this device's clock says. */
 function nextLook(time: number, latest: number, first: boolean) {
-  if (latest + 360 > time) return latest + 360;
+  if (latest + 360 > time) return Math.min(latest, time) + 360;
   if (time - latest >= REACH) return time + 300;
   return first ? time : time + 30;
 }
@@ -63,9 +64,8 @@ export function createSensor(changed: () => void, isStill: () => boolean) {
     let updated = false;
     if (answer) {
       const recent = toReadings(answer.readings);
-      // A slow clock must not keep two copies of the oldest reading in the response.
-      const cutoff = Math.min(start - 7200, (recent[0]?.at ?? Infinity) - 1);
-      const merged = [...(readings ?? []).filter(({ at }) => at <= cutoff), ...recent];
+      const from = recent[0]?.at ?? Infinity;
+      const merged = [...(readings ?? []).filter(({ at }) => at < from), ...recent];
       updated = !readings || !same(readings, merged);
       readings = merged;
     }
@@ -73,6 +73,13 @@ export function createSensor(changed: () => void, isStill: () => boolean) {
     const time = now();
     const latest = readings?.at(-1)?.at ?? -Infinity;
     lookAt = current ? nextLook(time, latest, first) : time + 60;
+  }
+
+  function startLook() {
+    pending = look().finally(() => {
+      pending = undefined;
+      tick();
+    });
   }
 
   function tick() {
@@ -87,12 +94,7 @@ export function createSensor(changed: () => void, isStill: () => boolean) {
     const minute = time - (time % 60);
     if (time >= dial.now + 300 || time >= dial.dawn + DAY || (isStill() && minute > dial.now)) snapshot();
     changed();
-    if (!pending && time >= lookAt) {
-      pending = look().finally(() => {
-        pending = undefined;
-        tick();
-      });
-    }
+    if (!pending && time >= lookAt) startLook();
     let next = Math.min(minute + 60, dial.now + 300, pending ? Infinity : lookAt);
     // A still picture needs a wake-up when the ring or the number should disappear.
     const latest = readings?.at(-1);
@@ -109,6 +111,8 @@ export function createSensor(changed: () => void, isStill: () => boolean) {
     if (document.hidden) awake = now();
     tick();
   });
+  // The first look does not wait for a tab in the background to be shown
+  startLook();
   tick();
 
   return {

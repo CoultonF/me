@@ -217,7 +217,8 @@ export function createHost(container: HTMLElement, day: Day, events: HostEvents)
       events.waiting(id);
       try {
         target = await load(id);
-      } catch {
+      } catch (error) {
+        console.error(error);
         if (mine === turn) {
           events.waiting(null);
           events.failed(id);

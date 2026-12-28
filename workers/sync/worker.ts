@@ -26,6 +26,7 @@ export default {
       return;
     }
 
+    // The minutes between the quarter hours: only the newest glucose
     if (event.cron === '1-14,16-29,31-44,46-59 * * * *') {
       await syncLatestGlucose(db, env);
       return;

@@ -9,6 +9,8 @@ import { getTidepoolSession, fetchCGMData, fetchInsulinData, fetchActivityData }
 import type { TidepoolPhysicalActivity, TidepoolSession } from './client';
 import type { Database } from '../db/client';
 
+const GLUCOSE_WINDOW_MS = 2 * 60 * 60 * 1000;
+
 interface SyncResult {
   inserted: number;
   skipped: number;
@@ -46,24 +48,21 @@ export async function syncTidepool(db: Database, env: SyncEnv): Promise<Tidepool
   return { glucose, insulin, activity };
 }
 
-const GLUCOSE_WINDOW_MS = 2 * 60 * 60 * 1000;
-
-/** Between quarter hours, check only for new glucose readings. Never rejects. */
+/**
+ * Between the full syncs, stores the next glucose reading soon after it arrives. The sensor sends one every five
+ * minutes, so most calls find the last one still new and stop there. Never rejects.
+ */
 export async function syncLatestGlucose(db: Database, env: SyncEnv): Promise<void> {
   try {
     const latest = await getLatestGlucose(db);
     const now = new Date();
-    let startMs = now.getTime() - GLUCOSE_WINDOW_MS;
-    if (latest) {
-      const latestMs = Date.parse(latest.timestamp);
-      const ageMinutes = (now.getTime() - latestMs) / 60_000;
-      if (ageMinutes < 5) return;
-      if (ageMinutes >= 30 && now.getUTCMinutes() % 5 !== 0) return;
-      startMs = latestMs + 1;
-    }
+    const latestMs = latest ? Date.parse(latest.timestamp) : now.getTime() - GLUCOSE_WINDOW_MS;
+    const minutes = (now.getTime() - latestMs) / 60_000;
+    if (minutes < 5) return;
+    // The sensor or the phone is off, so there is no hurry
+    if (minutes >= 30 && now.getUTCMinutes() % 5 !== 0) return;
 
-    const session = await getTidepoolSession(env);
-    await syncGlucoseReadings(db, session, startMs);
+    await syncGlucoseReadings(db, await getTidepoolSession(env), latestMs + 1);
   } catch (e) {
     console.error('[sync] Glucose sync failed:', errorMessage(e));
   }
@@ -71,7 +70,6 @@ export async function syncLatestGlucose(db: Database, env: SyncEnv): Promise<voi
 
 interface StoreOptions<T> {
   label: string;
-  logUnchanged?: boolean;
   rows: T[];
   batchSize: number;
   /** Must return the rows it stored. */
@@ -81,7 +79,7 @@ interface StoreOptions<T> {
 
 async function storeRows<T extends { timestamp: string }>(
   db: Database,
-  { label, logUnchanged = true, rows, batchSize, insert, refreshDay }: StoreOptions<T>,
+  { label, rows, batchSize, insert, refreshDay }: StoreOptions<T>,
 ): Promise<SyncResult> {
   const errors: string[] = [];
   let inserted = 0;
@@ -98,7 +96,7 @@ async function storeRows<T extends { timestamp: string }>(
     }
   }
 
-  if (inserted > 0 || logUnchanged) console.log(`[sync] ${label}: inserted ${inserted} of ${rows.length} fetched`);
+  console.log(`[sync] ${label}: inserted ${inserted} of ${rows.length} fetched`);
 
   return { inserted, skipped: 0, ...(errors.length > 0 && { error: errors.join('; ') }) };
 }
@@ -109,14 +107,18 @@ export async function syncGlucoseReadings(
   startMs?: number,
   endMs?: number,
 ): Promise<SyncResult> {
-  const incremental = startMs !== undefined && endMs === undefined;
   let readings;
   try {
     const end = endMs ? new Date(endMs) : new Date();
     const start = startMs ? new Date(startMs) : new Date(end.getTime() - GLUCOSE_WINDOW_MS);
-    readings = await fetchCGMData(session.token, session.userId, start.toISOString(), end.toISOString());
-    // A repeated boundary reading would needlessly refresh the whole day.
-    if (incremental) readings = readings.filter(r => Date.parse(r.timestamp) >= startMs);
+    readings = await fetchCGMData(
+      session.token,
+      session.userId,
+      start.toISOString(),
+      end.toISOString(),
+    );
+    // Storing a reading a second time would add up its whole day again for nothing
+    if (startMs) readings = readings.filter(r => Date.parse(r.timestamp) >= startMs);
   } catch (e) {
     const msg = e instanceof Error ? e.message : 'Unknown fetch error';
     console.error('[sync] Tidepool data fetch failed:', msg);
@@ -129,14 +131,13 @@ export async function syncGlucoseReadings(
 
   return storeRows(db, {
     label: 'Glucose',
-    logUnchanged: !incremental,
     rows: readings,
     batchSize: 20, // D1 has a 100-binding limit per query; each row = 5 params
     insert: batch =>
       db
         .insert(glucoseReadings)
         .values(
-          batch.map(r => ({
+          batch.map((r) => ({
             timestamp: r.timestamp,
             value: r.value,
             trend: r.trend,
@@ -167,7 +168,7 @@ export async function syncInsulinDoses(
   }
 
   const rows = [
-    ...data.boluses.map(b => ({
+    ...data.boluses.map((b) => ({
       timestamp: b.time,
       units: (b.normal ?? 0) + (b.extended ?? 0),
       type: 'bolus' as const,
@@ -175,7 +176,7 @@ export async function syncInsulinDoses(
       duration: null as number | null,
       source: 'tidepool' as const,
     })),
-    ...data.basals.map(b => ({
+    ...data.basals.map((b) => ({
       timestamp: b.time,
       units: b.rate ?? 0, // units/hr — queries compute total via rate * duration / 3600000
       type: 'basal' as const,
@@ -194,7 +195,11 @@ export async function syncInsulinDoses(
     rows,
     batchSize: 14, // D1 has a 100-binding limit; each row = 7 params (incl auto id)
     insert: batch =>
-      db.insert(insulinDoses).values(batch).onConflictDoNothing().returning({ timestamp: insulinDoses.timestamp }),
+      db
+        .insert(insulinDoses)
+        .values(batch)
+        .onConflictDoNothing()
+        .returning({ timestamp: insulinDoses.timestamp }),
     refreshDay: day => refreshInsulinDay(db, day),
   });
 }
@@ -269,12 +274,16 @@ export async function syncActivityData(
 
   let skipped = 0;
   const workoutRows = activities
-    .map(a => {
+    .map((a) => {
       const durationSec = a.duration ? convertDuration(a.duration.value, a.duration.units) : null;
       const distKm = a.distance ? convertDistance(a.distance.value, a.distance.units) : null;
       const calories = a.energy ? Math.round(a.energy.value) : null;
-      const endTime = durationSec ? new Date(new Date(a.time).getTime() + durationSec * 1000).toISOString() : null;
-      const pace = distKm && durationSec && distKm > 0 ? Math.round(durationSec / distKm) : null;
+      const endTime = durationSec
+        ? new Date(new Date(a.time).getTime() + durationSec * 1000).toISOString()
+        : null;
+      const pace = distKm && durationSec && distKm > 0
+        ? Math.round(durationSec / distKm)
+        : null;
 
       return {
         startTime: a.time,
@@ -287,7 +296,7 @@ export async function syncActivityData(
         source: 'tidepool' as const,
       };
     })
-    .filter(w => {
+    .filter((w) => {
       // Skip micro-fragments (< 2 minutes)
       if (w.durationSeconds !== null && w.durationSeconds < 120) {
         skipped++;
@@ -305,11 +314,13 @@ export async function syncActivityData(
   // start within ±5 minutes, keep only the first occurrence.
   const DEDUP_WINDOW_MS = 5 * 60 * 1000;
   const dedupedRows: typeof workoutRows = [];
-  const sortedRows = [...workoutRows].sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime());
+  const sortedRows = [...workoutRows].sort(
+    (a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime(),
+  );
   for (const row of sortedRows) {
     const rowMs = new Date(row.startTime).getTime();
     const isDupe = dedupedRows.some(
-      kept =>
+      (kept) =>
         kept.activityName === row.activityName &&
         Math.abs(new Date(kept.startTime).getTime() - rowMs) < DEDUP_WINDOW_MS,
     );
@@ -348,10 +359,10 @@ export async function syncActivityData(
     return { inserted: 0, skipped, error: msg };
   }
 
-  const finalRows = dedupedRows.filter(row => {
+  const finalRows = dedupedRows.filter((row) => {
     const rowMs = new Date(row.startTime).getTime();
     const existsInDb = existingSessions.some(
-      existing =>
+      (existing) =>
         // start_time is unique, so an exact match can never be inserted whatever its name
         existing.startTime === row.startTime ||
         (existing.activityName === row.activityName &&

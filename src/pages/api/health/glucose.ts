@@ -64,11 +64,11 @@ export const GET = cachedRoute<{ range: Range }, GlucoseAPIResponse>({
     return { range: isRange(range) ? range : '24h' };
   },
   empty: () => ({ latest: null, readings: [], stats: NO_STATS }),
+  // A new reading is usually here six minutes after the last one. If it is late, it can come any moment.
   maxAge: ({ latest }, now) => {
-    if (!latest) return 20;
-    // Allow a minute for the next reading to reach Tidepool and sync.
-    const seconds = Math.ceil((Date.parse(latest.timestamp) + 360_000 - now.getTime()) / 1000);
-    return Math.max(20, Math.min(300, seconds));
+    const age = latest ? (now.getTime() - Date.parse(latest.timestamp)) / 1000 : Infinity;
+    if (age > 900) return 60;
+    return Math.ceil(Math.max(20, Math.min(300, 360 - age)));
   },
   load: async (db, { range }, now) => {
     const start = new Date(now.getTime() - DAYS[range] * DAY_MS).toISOString();

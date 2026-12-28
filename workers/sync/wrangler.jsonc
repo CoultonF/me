@@ -9,12 +9,12 @@
     {
       "binding": "DB",
       "database_name": "coultonf-health",
-      "database_id": "57968039-caca-44a5-b5e8-56492af00b15",
-    },
+      "database_id": "57968039-caca-44a5-b5e8-56492af00b15"
+    }
   ],
   "triggers": {
-    "crons": ["*/15 * * * *", "1-14,16-29,31-44,46-59 * * * *", "0 8 * * *"],
-  },
+    "crons": ["*/15 * * * *", "1-14,16-29,31-44,46-59 * * * *", "0 8 * * *"]
+  }
   // Set TIDEPOOL_EMAIL and TIDEPOOL_PASSWORD as secrets:
   // wrangler secret put TIDEPOOL_EMAIL
   // wrangler secret put TIDEPOOL_PASSWORD
