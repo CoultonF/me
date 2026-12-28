@@ -25,6 +25,8 @@ export interface Race {
 
 const KILOMETRES: Record<string, number> = { '5K': 5, '10K': 10, 'Half Marathon': 21.1, Marathon: 42.2 };
 
+const withoutZeroHours = (time: string) => time.replace(/^0:/, '');
+
 /** The run that covered the distance on race day, not the warm-up. Some workouts have no duration. */
 function findRun(race: RaceWithResult, workouts: readonly Workout[]): Workout | undefined {
   const needed = (KILOMETRES[race.distance] ?? 5) * 0.95;
@@ -46,7 +48,7 @@ export function toRaces({ completed, upcoming, stats }: RacesAPIResponse, workou
             ...shared,
             result: {
               kind: 'chip',
-              time: chipTime.replace(/^0:/, ''),
+              time: withoutZeroHours(chipTime),
               place: overallPlace && overallTotal ? [overallPlace, overallTotal] : null,
             },
             pace: pacePerKm?.replace(/^0/, '') ?? null,
@@ -56,7 +58,7 @@ export function toRaces({ completed, upcoming, stats }: RacesAPIResponse, workou
       }
       const run = findRun(race, workouts);
       if (!run) return [];
-      const time = formatDuration(run.seconds);
+      const time = withoutZeroHours(formatDuration(run.seconds));
       return [{ ...shared, result: { kind: 'watch', time, km: run.km }, pace: run.pace, personalBest: false }];
     })
     .toSorted((a, b) => a.date.localeCompare(b.date));
