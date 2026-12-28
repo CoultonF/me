@@ -3,7 +3,7 @@ import { hasAccessLogin } from '@/lib/access';
 import { createDb, type Database } from '@/lib/db/client';
 import { getCloudflareEnv } from '@/lib/env';
 
-// Answers expire every 5 minutes, 90 s past the mark, because syncs start on the quarter hour and take under a minute.
+// By default, expire answers 90 s past each five-minute mark to allow for the quarter-hour sync.
 const REFRESH_S = 5 * 60;
 const OFFSET_S = 90;
 
@@ -24,6 +24,7 @@ interface CachedRoute<Params extends Record<string, string>, Data> {
   /** Sent when there is no database, and with status 500 when `load` fails. */
   empty: (params: Params) => Data;
   load: (db: Database, params: Params, now: Date) => Promise<Data>;
+  maxAge?: (data: Data, now: Date) => number;
 }
 
 /**
@@ -34,6 +35,7 @@ export function cachedRoute<Params extends Record<string, string>, Data>({
   params,
   empty,
   load,
+  maxAge,
 }: CachedRoute<Params, Data>): APIRoute {
   return async ({ request, routePattern, url }) => {
     const now = new Date();
@@ -45,15 +47,25 @@ export function cachedRoute<Params extends Record<string, string>, Data>({
 
       const signedIn = await hasAccessLogin(request);
       const key = `${url.origin}${routePattern}?${new URLSearchParams(query)}`;
-      const shared = `public, max-age=${secondsToRefresh(now)}`;
 
       if (!signedIn) {
         const hit = await caches.default.match(key);
-        if (hit) return json(hit.body, shared);
+        if (hit) {
+          // A browser getting a cache hit should only keep it for the time left.
+          const remaining = maxAge
+            ? Math.ceil((Date.parse(hit.headers.get('Expires') ?? '') - now.getTime()) / 1000)
+            : secondsToRefresh(now);
+          if (remaining > 0) return json(hit.body, `public, max-age=${remaining}`);
+        }
       }
 
-      const body = JSON.stringify(await load(createDb(env.DB), query, now));
-      await caches.default.put(key, json(body, shared));
+      const data = await load(createDb(env.DB), query, now);
+      const body = JSON.stringify(data);
+      const seconds = maxAge?.(data, now) ?? secondsToRefresh(now);
+      const shared = `public, max-age=${seconds}`;
+      const cached = json(body, shared);
+      if (maxAge) cached.headers.set('Expires', new Date(now.getTime() + seconds * 1000).toUTCString());
+      await caches.default.put(key, cached);
       return json(body, signedIn ? 'private, no-store' : shared);
     } catch (e) {
       console.error(`[${routePattern}]`, e);

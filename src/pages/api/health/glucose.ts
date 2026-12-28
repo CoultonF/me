@@ -5,7 +5,7 @@ import { sum } from '@/lib/sum';
 import type { GlucoseAPIResponse, GlucoseReading, GlucoseStats } from '@/lib/types/glucose';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const DAYS = { '24h': 1, '7d': 7, '30d': 30, '90d': 90, '365d': 365 };
+const DAYS = { '2h': 2 / 24, '24h': 1, '7d': 7, '30d': 30, '90d': 90, '365d': 365 };
 const SAMPLES = { '7d': 'every4th', '30d': 'every17th', '90d': 'every52nd', '365d': undefined } as const;
 
 type Range = keyof typeof DAYS;
@@ -64,10 +64,16 @@ export const GET = cachedRoute<{ range: Range }, GlucoseAPIResponse>({
     return { range: isRange(range) ? range : '24h' };
   },
   empty: () => ({ latest: null, readings: [], stats: NO_STATS }),
+  maxAge: ({ latest }, now) => {
+    if (!latest) return 20;
+    // Allow a minute for the next reading to reach Tidepool and sync.
+    const seconds = Math.ceil((Date.parse(latest.timestamp) + 360_000 - now.getTime()) / 1000);
+    return Math.max(20, Math.min(300, seconds));
+  },
   load: async (db, { range }, now) => {
     const start = new Date(now.getTime() - DAYS[range] * DAY_MS).toISOString();
 
-    if (range === '24h') {
+    if (range === '2h' || range === '24h') {
       const readings = await getGlucoseSince(db, start);
       const latest = readings.at(-1) ?? (await getLatestGlucose(db));
       return { latest, readings, stats: toStats(readings.map(toTotals)) };

@@ -1,7 +1,7 @@
 import { drizzle } from 'drizzle-orm/d1';
 import * as schema from '../../src/lib/db/schema';
 import { errorMessage } from '../../src/lib/errors';
-import { syncTidepool } from '../../src/lib/tidepool/sync';
+import { syncLatestGlucose, syncTidepool } from '../../src/lib/tidepool/sync';
 import { syncStravaHeartRate } from '../../src/lib/strava/sync';
 import { syncGitHub } from '../../src/lib/github/sync';
 
@@ -23,6 +23,11 @@ export default {
     if (event.cron === '0 8 * * *') {
       const github = await syncGitHub(db, env);
       console.log('[cron] GitHub sync result:', JSON.stringify(github));
+      return;
+    }
+
+    if (event.cron === '1-14,16-29,31-44,46-59 * * * *') {
+      await syncLatestGlucose(db, env);
       return;
     }
 
