@@ -36,7 +36,7 @@ export function createSensor(changed: () => void, isStill: () => boolean) {
   let insulin: InsulinAPIResponse | undefined;
   let lookAt = now();
   let syncAt = nextSync(lookAt);
-  /** When the latest reading gets old, or too old to show. */
+  /** When the latest reading of this snapshot gets old, or too old to show. */
   let expiresAt = Infinity;
   /** In this device's own time, because the first answers may set `now()` forward. */
   let awake = Date.now();
@@ -48,6 +48,8 @@ export function createSensor(changed: () => void, isStill: () => boolean) {
     if (readings && insulin) {
       readings = readings.filter(({ at }) => at > dial.start);
       current = toToday(readings, insulin, dial);
+      const latest = readings.at(-1)?.at ?? -Infinity;
+      expiresAt = [FRESH, REACH].map(age => latest + age + 1).find(at => at > dial.now) ?? Infinity;
     }
   }
 
@@ -95,8 +97,6 @@ export function createSensor(changed: () => void, isStill: () => boolean) {
     if (time >= Math.min(dial.now + 300, dial.dawn + DAY, expiresAt) || (isStill() && minute > dial.now)) snapshot();
     changed();
     if (!pending && time >= lookAt) startLook();
-    const latest = readings?.at(-1)?.at ?? -Infinity;
-    expiresAt = [FRESH, REACH].map(age => latest + age + 1).find(at => at > time) ?? Infinity;
     const next = Math.min(minute + 60, dial.now + 300, expiresAt, pending ? Infinity : lookAt);
     timer = window.setTimeout(tick, millisecondsUntil(next));
   }

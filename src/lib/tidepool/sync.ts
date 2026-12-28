@@ -101,6 +101,12 @@ async function storeRows<T extends { timestamp: string }>(
   return { inserted, skipped: 0, ...(errors.length > 0 && { error: errors.join('; ') }) };
 }
 
+/** Two hours back, or right after the last stored reading if that is older, because the phone may have been offline. */
+async function usualGlucoseStart(db: Database, end: Date): Promise<number> {
+  const latest = await getLatestGlucose(db);
+  return Math.min(end.getTime() - GLUCOSE_WINDOW_MS, latest ? Date.parse(latest.timestamp) + 1 : Infinity);
+}
+
 export async function syncGlucoseReadings(
   db: Database,
   session: TidepoolSession,
@@ -110,7 +116,7 @@ export async function syncGlucoseReadings(
   let readings;
   try {
     const end = endMs ? new Date(endMs) : new Date();
-    const start = startMs ? new Date(startMs) : new Date(end.getTime() - GLUCOSE_WINDOW_MS);
+    const start = new Date(startMs || (await usualGlucoseStart(db, end)));
     readings = await fetchCGMData(
       session.token,
       session.userId,
