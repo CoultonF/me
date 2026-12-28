@@ -106,7 +106,7 @@ html:not(.keys) :focus-visible {
   box-shadow: none !important;
 }
 
-/* The links that only keys and screen readers meet: everything here also opens from the table. */
+/* The dashboards as plain links, for keys, screen readers and the rare visit without a painting. */
 .ways {
   position: fixed;
   z-index: 30;
@@ -120,7 +120,7 @@ html:not(.keys) :focus-visible {
   background: var(--card);
   color: var(--ink);
 }
-.ways:not(:focus-within) {
+html:not(.unpainted) .ways:not(:focus-within) {
   clip-path: inset(50%);
   pointer-events: none;
 }

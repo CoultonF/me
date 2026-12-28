@@ -1,6 +1,5 @@
 /* Looking around: drag the window to see more of the valley. The view comes back by itself a while after letting go. */
 import { isStill } from './dom';
-import { clamp } from './math';
 
 export interface Gaze {
   /** How many degrees to the right of the painter's view. */
@@ -11,8 +10,8 @@ export interface Gaze {
 
 interface GazeOptions {
   pixelsPerDegree(): number;
-  /** How far the painting allows to look to the left and to the right right now, in degrees. */
-  reach(): readonly [left: number, right: number];
+  /** The painting ends somewhere: this gives the nearest offset that still shows it. */
+  limit(offset: number): number;
   changed(): void;
 }
 
@@ -20,7 +19,7 @@ const SECONDS_BEFORE_RETURN = 2.6;
 /** The view also leans towards the mouse, by this many degrees at the edge of the screen. */
 const LEAN = 1.3;
 
-export function createGaze(canvas: HTMLElement, { pixelsPerDegree, reach, changed }: GazeOptions): Gaze {
+export function createGaze(canvas: HTMLElement, { pixelsPerDegree, limit, changed }: GazeOptions): Gaze {
   let held: { pointer: number; x: number; offset: number } | null = null;
   let offset = 0;
   let sinceLetGo = 0;
@@ -35,8 +34,7 @@ export function createGaze(canvas: HTMLElement, { pixelsPerDegree, reach, change
   });
   canvas.addEventListener('pointermove', event => {
     if (event.pointerId === held?.pointer) {
-      const [left, right] = reach();
-      offset = clamp(held.offset - (event.clientX - held.x) / pixelsPerDegree(), -left, right);
+      offset = limit(held.offset - (event.clientX - held.x) / pixelsPerDegree());
       changed();
     } else if (event.pointerType === 'mouse') wantedLean = (event.clientX / innerWidth - 0.5) * 2 * LEAN;
   });

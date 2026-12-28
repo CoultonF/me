@@ -33,6 +33,8 @@ const DISH_STAGES: Record<Dish, StageId> = { cup: 'code', bowl: 'soup', plate: '
 
 /** A paused film is drawn when something moves. A running one needs no more than thirty pictures a second. */
 const PICTURE_MILLISECONDS = 31;
+/** The music steers by the film. Often enough is better than always, which would make it nervous. */
+const SOUND_MILLISECONDS = 220;
 /** The blind waits this long for the day's numbers, then goes up without them. */
 const PATIENCE = 3000;
 const MINUTE = 60_000;
@@ -56,7 +58,10 @@ export function layTable(): Day {
   const scene = createScene(canvas, { stripHeight: () => stripRoot.offsetHeight, changed: wake });
   const gaze = createGaze(canvas, {
     pixelsPerDegree: () => scene.pixelsPerDegree,
-    reach: () => [60, 60],
+    limit: offset => {
+      const { azimuth } = outdoors.at(film.at);
+      return scene.nearestAzimuth(azimuth + offset) - azimuth;
+    },
     changed: wake,
   });
   const things = createThings(find('#things'), { scene, press, approach, changed: wake });
@@ -75,6 +80,7 @@ export function layTable(): Day {
   /** A close-up hides everything, so there is nothing to draw. */
   let isCovered = false;
   let drawnAt = 0;
+  let toldSoundAt = 0;
   let dusk = -1;
   let calendarShows = '';
 
@@ -140,7 +146,10 @@ export function layTable(): Day {
     const state = look(isMoving || film.playing);
     showCalendar(isRunning);
     strip.show(film.at, isRunning);
-    sound.follow(film.at, isRunning);
+    if (now - toldSoundAt > SOUND_MILLISECONDS || !isRunning) {
+      sound.follow(film.at, isRunning);
+      toldSoundAt = now;
+    }
     darkenStrip(state);
     if (isMoving || !film.playing || now - drawnAt > PICTURE_MILLISECONDS) {
       if (scene.draw(state)) page.classList.add('lit');
@@ -186,12 +195,11 @@ export function layTable(): Day {
     try {
       await Promise.all([scene.ready, scene.prepare(outdoors.leaf.season)]);
     } catch {
-      // Until the painting can be fetched, plain links stand on the table
+      // Without the painting, plain links stand on the table
       page.classList.add('unpainted');
-      setTimeout(openBlind, MINUTE / 6);
+      addEventListener('online', () => location.reload(), { once: true });
       return;
     }
-    page.classList.remove('unpainted');
     await Promise.race([numbers, pause(PATIENCE)]);
     opening = 0;
     wake();

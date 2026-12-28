@@ -1,57 +1,98 @@
 ---
-import { getImage } from 'astro:assets';
-import heroNarrow from '@/assets/hero-narrow.jpg';
-import heroWide from '@/assets/hero-wide.jpg';
-import SiteLayout from '@/layouts/SiteLayout.astro';
+import '@/table/table.css';
+import rubik from '@/assets/fonts/rubik-latin-300-900.woff2?url';
+import { ABOUT, LINKS, NAME, TAGLINE } from '@/table/about-copy';
+import { TODAY_ADDRESSES } from '@/table/data/table-data';
+import objects from '@/table/scene/art/objects.webp?url';
+import normals from '@/table/scene/art/objects-normal.webp?url';
+import gloss from '@/table/scene/art/objects-gloss.webp?url';
+import valley from '@/table/scene/art/valley-normal.webp?url';
+import mask from '@/table/scene/art/valley-mask.webp?url';
 
 export const prerender = true;
 
-// Source: https://images.unsplash.com/photo-1444628838545-ac4016a5418a (Unsplash license).
-// Both files are cut 40% down the photo, so object-[center_40%] shows the same area it would on the original.
-// hero-wide suits the full 864px column; narrower columns show a taller slice and need hero-narrow.
-const [wide1x, wide2x, narrow784, narrow1080, fallback] = await Promise.all([
-  getImage({ src: heroWide, width: 864, format: 'avif', quality: 45 }),
-  getImage({ src: heroWide, width: 1728, format: 'avif', quality: 35 }),
-  getImage({ src: heroNarrow, width: 784, format: 'avif', quality: 35 }),
-  getImage({ src: heroNarrow, width: 1080, format: 'avif', quality: 30 }),
-  getImage({ src: heroNarrow, width: 784, format: 'webp', quality: 50 }),
-]);
+const title = 'Coulton Fraser — Software Architect';
+const description =
+  'Coulton Fraser, software architect in Calgary. A table by the window with a real day on it: code, projects, races, and life with type-one diabetes.';
+const picture = 'https://coultonf.com/share.jpg';
+
+const dashboards = [
+  { href: '/dashboard', label: 'Dashboard' },
+  { href: '/code', label: 'Code' },
+  { href: '/dashboard/glucose', label: 'Glucose' },
+  { href: '/dashboard/insulin', label: 'Insulin' },
+  { href: '/dashboard/activity', label: 'Activity' },
+  { href: '/dashboard/races', label: 'Races' },
+];
 ---
 
-<SiteLayout title="Coulton Fraser &mdash; Software Architect" activePath="/">
-  <picture>
-    <source
-      media="(min-width: 1280px)"
-      type="image/avif"
-      srcset={`${wide1x.src}, ${wide2x.src} 2x`}
-      width="864"
-      height="200"
-    />
-    <source
-      type="image/avif"
-      srcset={`${narrow784.src} 784w, ${narrow1080.src} 1080w`}
-      sizes="(min-width: 768px) calc(100vw - 376px), calc(100vw - 40px)"
-      width="1080"
-      height="720"
-    />
-    <img
-      class="w-full h-[200px] object-cover object-[center_40%] rounded-lg block mb-8 border border-banner-stroke"
-      src={fallback.src}
-      width="1080"
-      height="720"
-      alt="Alberta landscape"
-      loading="eager"
-      fetchpriority="high"
-    />
-  </picture>
+<html lang="en-CA">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#4a3a3c" />
+    <link rel="canonical" href="https://coultonf.com/" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://coultonf.com/" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={picture} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preload" href={rubik} as="font" type="font/woff2" crossorigin />
+    {Object.values(TODAY_ADDRESSES).map(href => <link rel="preload" href={href} as="fetch" crossorigin />)}
+    {[objects, normals, gloss, valley, mask].map(href => <link rel="preload" href={href} as="image" type="image/webp" />)}
+    <noscript>
+      <style is:inline>
+        .words {
+          position: absolute;
+          inset: 0;
+          overflow: auto;
+          padding: 2rem max(1.25rem, 50vw - 19rem);
+          background: #f7f4ec;
+          color: #152036;
+          touch-action: auto;
+          user-select: text;
+        }
+        .words > * + * {
+          margin-top: 1rem;
+        }
+      </style>
+    </noscript>
+  </head>
+  <body>
+    <nav class="ways" aria-label="Dashboards">
+      {dashboards.map(({ href, label }) => <a href={href}>{label}</a>)}
+    </nav>
+    <main id="film">
+      <h1 class="vh">Coulton Fraser, software architect in Calgary</h1>
+      <p class="vh">
+        A table by a bay window that looks over a river valley to the mountains, with one real day going by outside.
+        Everything on the table opens: the espresso machine is code, the laptop is projects, the soup bowl is lunch and
+        its insulin, the plate is dinner, the medals are races, the watch is activities and glucose, and the picture
+        frame is about Coulton.
+      </p>
+      <canvas id="scene" aria-hidden="true"></canvas>
+      <div id="things"></div>
+      <div id="strip"></div>
+      <section class="words vh">
+        <h2>{NAME}</h2>
+        <p><em>{TAGLINE}</em></p>
+        {ABOUT.map(text => <p>{text}</p>)}
+        <p><a href={LINKS.github}>GitHub</a> <a href={LINKS.linkedin}>LinkedIn</a></p>
+      </section>
+    </main>
+    <div id="stages"></div>
+    <p id="say" class="vh" role="status"></p>
+    <script>
+      import { layTable } from '@/table/table';
 
-  <section class="mb-12">
-    <h2 class="text-xl font-semibold text-heading mb-5">About</h2>
-    <blockquote class="text-[1.1rem] italic leading-[1.7] text-heading border-l-[3px] border-accent pl-4 mb-6">A software architect in Calgary that lives on open-source software.</blockquote>
-    <p class="text-[0.95rem] text-body mb-4">Currently working on a small team that is utilizing Python and JavaScript for full-stack development to solve problems for companies in the Oil &amp; Gas production industry internationally.</p>
-    <p class="text-[0.95rem] text-body mb-4">I am always eager to use the most promising technology available. This website was built to accelerate my own understanding of <strong>Astro.js</strong>, <strong>React</strong>, and <strong>TailwindCSS</strong>. It was also my learning environment for dialing in a Neovim workflow.</p>
-    <p class="text-[0.95rem] text-body mb-4">In my spare time I love to cook healthy and nutritious meals, dive deep into tech side projects, or get active in the outdoors.</p>
-    <p class="text-[0.95rem] text-body mb-4">I am a <strong>type-one diabetic</strong>. I think what people don't understand about type-one diabetes is how serious it is and how hard it can be. I have had to figure out how to balance the things that can impact diabetes. My schedule, my activity, my insulin, what I eat, when I eat, to control blood glucose levels.</p>
-    <p class="text-[0.95rem] text-body"><a href="https://www.tidepool.org/automated-insulin-dosing" target="_blank" rel="noopener noreferrer">Tidepool's Loop</a> application is an open-source do-it-yourself effort by a group of people who said &ldquo;we are not waiting for something better&rdquo;. The goal was to connect medical devices into a single platform to take in information about all aspects of your life. It has changed the way diabetes is managed now and in the future.</p>
-  </section>
-</SiteLayout>
+      layTable();
+    </script>
+  </body>
+</html>

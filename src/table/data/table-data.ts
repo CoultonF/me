@@ -9,6 +9,12 @@ import { fetchJson } from './fetch-json';
 import { toRaces, type Race } from './races';
 import { toReadings, toToday, type Reading, type Today } from './today';
 
+/** The page preloads these two, because the table waits for them. */
+export const TODAY_ADDRESSES = {
+  glucose: '/api/health/glucose?range=24h',
+  insulin: '/api/health/insulin?range=24h',
+} as const;
+
 /**
  * Everything the table knows. Each part is fetched the first time something asks for it and then kept, because most
  * visitors open only one or two objects. A part that failed is asked for again next time.
@@ -33,10 +39,9 @@ function once<Data>(load: () => Promise<Data>): () => Promise<Data> {
 
 export function createTableData(dial: Dial): TableData {
   const today = once(async () => {
-    // The page preloads these two, so the addresses must stay the same as in index.astro
     const [glucose, insulin] = await Promise.all([
-      fetchJson<GlucoseAPIResponse>('/api/health/glucose?range=24h'),
-      fetchJson<InsulinAPIResponse>('/api/health/insulin?range=24h'),
+      fetchJson<GlucoseAPIResponse>(TODAY_ADDRESSES.glucose),
+      fetchJson<InsulinAPIResponse>(TODAY_ADDRESSES.insulin),
     ]);
     return toToday(glucose, insulin, dial);
   });

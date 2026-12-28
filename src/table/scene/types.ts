@@ -93,6 +93,8 @@ export interface Scene {
   readonly sill: number;
   /** How far the view shifts for one degree. */
   readonly pixelsPerDegree: number;
+  /** The nearest direction to look in that the painting still covers, in degrees clockwise from north. */
+  nearestAzimuth(azimuth: number): number;
   /** The live little pictures: what the watch shows, and the sheet described in small-screens.ts. */
   setWatchFace(face: HTMLCanvasElement): void;
   setSmallScreens(sheet: HTMLCanvasElement): void;
