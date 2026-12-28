@@ -1,0 +1,81 @@
+/* The arm, glass and controls over the painted watch. */
+#stage-watch .inside {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+#stage-watch .arm {
+  position: absolute;
+  width: 360px;
+  height: 420px;
+  transform-origin: center;
+}
+#stage-watch .arm canvas,
+#stage-watch .arm button {
+  position: absolute;
+  touch-action: none;
+}
+#stage-watch .art,
+#stage-watch .shine {
+  pointer-events: none;
+}
+#stage-watch .display,
+#stage-watch .shine {
+  left: 21px;
+  top: 21px;
+  width: 318px;
+  height: 378px;
+  border-radius: 73px;
+}
+#stage-watch .display,
+#stage-watch .crown {
+  cursor: ns-resize;
+}
+#stage-watch .arm button {
+  border-radius: 32px;
+  min-width: var(--touch);
+  min-height: var(--touch);
+  transform: translate(-50%, -50%);
+}
+#stage-watch .arm button:focus-visible {
+  outline-width: 4px;
+  box-shadow: 0 0 0 2px #18191c;
+}
+#stage-watch .arm .complication {
+  width: 110px;
+  height: 110px;
+  border-radius: 50%;
+}
+#stage-watch .arm .crown {
+  height: 94px;
+}
+#stage-watch .arm .side {
+  height: 112px;
+}
+#stage-watch .arm .reading {
+  width: 218px;
+  height: 200px;
+}
+#stage-watch .arm .dot {
+  width: max(95px, var(--touch));
+  height: var(--touch);
+}
+#stage-watch .arm .reading:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+#stage-watch .arm .reading:focus-visible::after {
+  content: '';
+  position: absolute;
+  inset: -71px -54px -117px;
+  border: 4px solid var(--coulton);
+  border-radius: 80px;
+  pointer-events: none;
+}
+#stage-watch .wheel {
+  left: 357px;
+  top: 78px;
+  width: 30px;
+  height: 90px;
+}
