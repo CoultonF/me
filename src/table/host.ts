@@ -1,6 +1,6 @@
 /* An object on the table opens into a close-up, and Back puts it down again. */
 import type { Day, StageId } from './day';
-import { disc, discLink, el, isStill, say } from './dom';
+import { disc, discLink, el, isShortcut, isStill, say } from './dom';
 import type { Box, Stage } from './stage';
 import { isStageId, STAGES, type StageEntry } from './stages';
 
@@ -48,6 +48,12 @@ function boxOf(element: HTMLElement | null): Box | null {
   return box.width > 0 ? box : null;
 }
 
+/** The browser has gone back by then, or never will. */
+const BACK_MILLISECONDS = 1000;
+
+/** A tab that opens in the background can be without a size until someone looks at it. */
+const hasSize = () => innerWidth > 0 && innerHeight > 0;
+
 /** What follows the # in the address bar. A mangled address leads to the table. */
 function readAddress(): string {
   try {
@@ -71,6 +77,9 @@ export function createHost(container: HTMLElement, day: Day, events: HostEvents)
   let swallowClick = false;
   /** The browser's Back leads from this close-up to the table. */
   let madeHistory = false;
+  /** The browser is still on its way back to the table's address. Until it is there nothing else may open. */
+  let goingBack: Promise<void> | null = null;
+  let arrive: (() => void) | null = null;
 
   function build(id: StageId, stage: Stage): BuiltStage {
     const entry = STAGES[id];
@@ -217,7 +226,9 @@ export function createHost(container: HTMLElement, day: Day, events: HostEvents)
       if (mine !== turn) return;
       events.waiting(null);
     }
-    show(target, sub, from ?? null);
+    await goingBack;
+    while (!hasSize()) await new Promise(done => addEventListener('resize', done, { once: true }));
+    if (mine === turn) show(target, sub, from ?? null);
   }
 
   function close() {
@@ -233,9 +244,21 @@ export function createHost(container: HTMLElement, day: Day, events: HostEvents)
     events.changed(null);
     if (door?.isConnected) door.focus({ preventScroll: true });
     door = null;
-    if (madeHistory) history.back();
+    if (madeHistory) goBack();
     else if (location.hash) history.replaceState(null, '', location.pathname + location.search);
     madeHistory = false;
+  }
+
+  function goBack() {
+    goingBack = new Promise(done => {
+      const timer = setTimeout(() => arrive?.(), BACK_MILLISECONDS);
+      arrive = () => {
+        clearTimeout(timer);
+        goingBack = arrive = null;
+        done();
+      };
+    });
+    history.back();
   }
 
   function setAddress(id: StageId, sub: string, fromTable = false) {
@@ -248,12 +271,14 @@ export function createHost(container: HTMLElement, day: Day, events: HostEvents)
   }
 
   function route() {
+    const wasGoingBack = goingBack !== null;
+    arrive?.();
     const [id = '', ...sub] = readAddress().split('/');
     if (isStageId(id)) void open(id, { sub: sub.join('/') });
-    else {
+    else if (!wasGoingBack) {
       // The browser's Back brought us here, so there is nothing left to go back over
       madeHistory = false;
-      if (current) close();
+      close();
     }
   }
 
@@ -296,7 +321,7 @@ export function createHost(container: HTMLElement, day: Day, events: HostEvents)
         event.stopPropagation();
         return;
       }
-      if (!current || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (!current || isShortcut(event)) return;
       if (event.key === 'Escape') {
         event.preventDefault();
         if (!current.stage.back?.()) close();
@@ -312,11 +337,12 @@ export function createHost(container: HTMLElement, day: Day, events: HostEvents)
   addEventListener('resize', () => {
     cancelAnimationFrame(resizing);
     resizing = requestAnimationFrame(() => {
+      if (!hasSize()) return;
       for (const { dialog, stage } of built.values()) if (!dialog.hidden) stage.resize();
     });
   });
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) current?.stage.resize();
+    if (!document.hidden && hasSize()) current?.stage.resize();
   });
   addEventListener('hashchange', route);
 

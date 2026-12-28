@@ -38,13 +38,11 @@ function once<Data>(load: () => Promise<Data>): () => Promise<Data> {
 }
 
 export function createTableData(dial: Dial): TableData {
-  const today = once(async () => {
-    const [glucose, insulin] = await Promise.all([
-      fetchJson<GlucoseAPIResponse>(TODAY_ADDRESSES.glucose),
-      fetchJson<InsulinAPIResponse>(TODAY_ADDRESSES.insulin),
-    ]);
-    return toToday(glucose, insulin, dial);
-  });
+  // Kept one by one, so that a second try asks only for what is missing
+  const glucose = once(() => fetchJson<GlucoseAPIResponse>(TODAY_ADDRESSES.glucose));
+  const insulin = once(() => fetchJson<InsulinAPIResponse>(TODAY_ADDRESSES.insulin));
+  const races = once(() => fetchJson<RacesAPIResponse>('/api/health/races'));
+  const today = once(async () => toToday(...(await Promise.all([glucose(), insulin()])), dial));
   const activities = once(async () =>
     toActivities(await fetchJson<ActivityAPIResponse>('/api/health/activity?range=365d')),
   );
@@ -60,10 +58,7 @@ export function createTableData(dial: Dial): TableData {
       return [...toReadings(week.readings).filter(({ at }) => at < start), ...readings];
     }),
     races: once(async () => {
-      const [answer, { workouts }] = await Promise.all([
-        fetchJson<RacesAPIResponse>('/api/health/races'),
-        activities(),
-      ]);
+      const [answer, { workouts }] = await Promise.all([races(), activities()]);
       return toRaces(answer, workouts);
     }),
     code: once(async () => toCode(await fetchJson<CodeAPIResponse>('/api/code/github?range=365d'))),

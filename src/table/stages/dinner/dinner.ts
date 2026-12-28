@@ -223,6 +223,7 @@ export async function createStage(day: Day): Promise<Stage> {
       root.addEventListener('pointermove', drag, { signal });
       root.addEventListener('pointerup', up, { signal });
       root.addEventListener('pointercancel', up, { signal });
+      root.addEventListener('lostpointercapture', up, { signal });
       if (!loaded) void loadWeek(signal);
       if (!isStill()) {
         hint = first ? 1.65 : 0;

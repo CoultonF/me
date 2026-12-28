@@ -68,7 +68,7 @@ function resting(radius: number, index: number, placed: Circle[], candidates: Ci
     const score = Math.min(radius, free) + 0.012 * (p.x * p.x + p.y * p.y);
     if (score > best) {
       best = score;
-      choice = { x: p.x, y: p.y, radius: Math.min(free, radius) };
+      choice = { x: p.x, y: p.y, radius: clamp(free, 0.009, radius) };
     }
   }
   return choice;

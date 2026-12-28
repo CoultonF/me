@@ -50,7 +50,7 @@ export function toReadings(readings: GlucoseAPIResponse['readings']): Reading[] 
   return readings.map(({ timestamp, value, trend = null }) => ({ at: toMoment(timestamp), value, trend }));
 }
 
-/** A reading speaks for a quarter of an hour on both sides. */
+/** A reading speaks for a quarter of an hour on both sides. The newest one waits twice as long for the next sync. */
 const REACH = 900;
 
 /** The reading nearest to a moment. Null when the sensor was silent then. */
@@ -64,7 +64,8 @@ export function readingAt(readings: readonly Reading[], at: number): Reading | n
   }
   const near = [readings[before], readings[after]].filter(reading => reading !== undefined);
   const [nearest] = near.toSorted((a, b) => Math.abs(a.at - at) - Math.abs(b.at - at));
-  return nearest && Math.abs(nearest.at - at) <= REACH ? nearest : null;
+  const reach = before === readings.length - 1 ? 2 * REACH : REACH;
+  return nearest && Math.abs(nearest.at - at) <= reach ? nearest : null;
 }
 
 /** Cuts the readings where the sensor was silent for longer, so that no line runs over what nobody measured. */
@@ -79,27 +80,18 @@ export function splitAtGaps(readings: readonly Reading[], longest = 1800): Readi
   return pieces;
 }
 
-/**
- * Boluses count in the five minutes they were given. The background is a rate that runs until the next change, scaled
- * so the day adds up to the published total.
- */
-function toDelivered(boluses: readonly Bolus[], rates: readonly InsulinDose[], totalBasal: number, dial: Dial) {
+/** Boluses count in the five minutes they were given. The background's units are a rate per hour, for a while. */
+function toDelivered(boluses: readonly Bolus[], background: readonly InsulinDose[], dial: Dial) {
   const delivered = new Array<number>(SLOTS).fill(0);
-  const background = new Array<number>(SLOTS).fill(0);
-  const add = (slots: number[], at: number, units: number) => {
-    slots[clamp(Math.floor((at - dial.start) / SLOT), 0, SLOTS - 1)]! += units;
+  const add = (at: number, units: number) => {
+    delivered[clamp(Math.floor((at - dial.start) / SLOT), 0, SLOTS - 1)]! += units;
   };
-
-  rates.forEach(({ timestamp, units, duration }, i) => {
+  for (const { at, units } of boluses) add(at, units);
+  for (const { timestamp, units, duration } of background) {
     const from = toMoment(timestamp);
-    const next = rates[i + 1];
-    const end = Math.min(next ? toMoment(next.timestamp) : dial.now, from + Math.max((duration ?? 0) / 1000, 1800));
-    for (let at = from; at < end; at += 60) add(background, at, units / 60);
-  });
-  const sum = background.reduce((total, units) => total + units, 0);
-  if (sum > 0) background.forEach((units, slot) => (delivered[slot]! += (units * totalBasal) / sum));
-
-  for (const { at, units } of boluses) add(delivered, at, units);
+    const end = Math.min(from + (duration ?? 0) / 1000, dial.now);
+    for (let at = from; at < end; at += 60) add(at, (units / 3600) * Math.min(60, end - at));
+  }
   return delivered;
 }
 
@@ -111,17 +103,12 @@ function toInsulin({ doses = [], stats }: InsulinAPIResponse, dial: Dial): Insul
       .map(({ timestamp, units }) => ({ at: toMoment(timestamp), units }));
   const byHand = boluses(false);
   const automatic = boluses(true);
-  const rates = sorted.filter(dose => dose.type === 'basal' && dose.subType === 'automated');
+  const background = sorted.filter(dose => dose.type === 'basal');
   return {
     byHand,
     automatic,
-    adjustments: rates.map(({ timestamp }) => toMoment(timestamp)),
-    delivered: toDelivered(
-      [...byHand, ...automatic],
-      rates.filter(({ duration }) => duration !== 0),
-      stats.totalBasal,
-      dial,
-    ),
+    adjustments: background.filter(dose => dose.subType === 'automated').map(({ timestamp }) => toMoment(timestamp)),
+    delivered: toDelivered([...byHand, ...automatic], background, dial),
     total: stats.total,
   };
 }

@@ -1,6 +1,6 @@
 /* Keeps the little pictures on the table up to date: the calendar, the laptop, the machine's counter and the watch. */
 import { readingAt, type Reading } from './data/today';
-import { createCanvas, loadImage } from './dom';
+import { createCanvas, loadFont, loadImage } from './dom';
 import laptopScreen from './scene/art/laptop-screen.webp?url';
 import type { Scene } from './scene/types';
 import { createWatchFace, drawSmallScreens, drawWatchFace, type SmallScreens } from './small-screens';
@@ -25,11 +25,14 @@ export function createDisplays(scene: Scene, dial: Dial, changed: () => void): D
   let sheetShows = '';
   let faceShows = '';
 
-  void loadImage(laptopScreen).then(image => {
-    laptop = image;
-    changed();
-  });
-  void Promise.all(['700', '800'].map(weight => document.fonts.load(`${weight} 100px Rubik`))).then(() => {
+  void loadImage(laptopScreen).then(
+    image => {
+      laptop = image;
+      changed();
+    },
+    () => {},
+  );
+  void Promise.all(['700', '800'].map(weight => loadFont(`${weight} 100px Rubik`))).then(() => {
     sheetShows = faceShows = '';
     changed();
   });
@@ -42,7 +45,7 @@ export function createDisplays(scene: Scene, dial: Dial, changed: () => void): D
       scene.setSmallScreens(sheet);
     }
 
-    const isNow = Math.abs(dial.along(at) - dial.seam) < STEP;
+    const isNow = Math.abs(at - dial.now) < STEP;
     const moment = isNow ? dial.now : Math.floor(at / STEP) * STEP;
     const glucose = readingAt(readings, moment)?.value ?? null;
     const faceNow = [moment, glucose].join();

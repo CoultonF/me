@@ -1,5 +1,5 @@
 /* The bay window, its paintings and the table in front of it. */
-import { loadImage } from '../dom';
+import { loadFont, loadImage } from '../dom';
 import type { Season } from '../seasons';
 import { layout } from './layout';
 import { look } from './look';
@@ -45,14 +45,11 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions): S
     art.catch(reject);
   });
 
-  void document.fonts.load('700 100px Rubik').then(
-    () => {
-      if (!renderer && !plain) return;
-      renderer?.letter();
-      options.changed();
-    },
-    () => {},
-  );
+  void loadFont('700 100px Rubik').then(() => {
+    if (!renderer && !plain) return;
+    renderer?.letter();
+    options.changed();
+  });
   let generation = 0;
   let lossTimer = 0;
 

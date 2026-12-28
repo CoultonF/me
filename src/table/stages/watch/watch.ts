@@ -1,6 +1,6 @@
 /* The watch face, activities and Loop on a wrist over the table. */
 import type { Day } from '../../day';
-import { el, isStill } from '../../dom';
+import { el, isStill, loadFont } from '../../dom';
 import { clamp } from '../../math';
 import type { Stage } from '../../stage';
 import { createDialOfActivities, describeActivities, localStart } from './activities';
@@ -11,11 +11,7 @@ import { createArm } from './motion';
 import './watch.css';
 
 export async function createStage(day: Day): Promise<Stage> {
-  const [today, activities] = await Promise.all([
-    day.data.today(),
-    day.data.activities(),
-    document.fonts.load('600 120px Rubik'),
-  ]);
+  const [today, activities] = await Promise.all([day.data.today(), day.data.activities(), loadFont('600 120px Rubik')]);
   const { workouts } = activities;
   const dial = createDialOfActivities(activities);
   const glucose = createGlucose(today, day.dial);
@@ -80,8 +76,10 @@ export async function createStage(day: Day): Promise<Stage> {
           controls.update(glucose.label, inspectLabel());
         }
       },
-      // The crown can still browse today.
-      () => {},
+      // The crown can still browse today. Coming back to Loop asks again.
+      () => {
+        requestedWeek = false;
+      },
     );
   }
   function show(next: Screen, write = true) {

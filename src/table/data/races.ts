@@ -25,10 +25,12 @@ export interface Race {
 
 const KILOMETRES: Record<string, number> = { '5K': 5, '10K': 10, 'Half Marathon': 21.1, Marathon: 42.2 };
 
-/** The run that covered the distance on race day, not the warm-up. */
+/** The run that covered the distance on race day, not the warm-up. Some workouts have no duration. */
 function findRun(race: RaceWithResult, workouts: readonly Workout[]): Workout | undefined {
   const needed = (KILOMETRES[race.distance] ?? 5) * 0.95;
-  return workouts.find(({ kind, date, km }) => kind === 'run' && date === race.date && km >= needed);
+  return workouts.find(
+    ({ kind, date, km, seconds }) => kind === 'run' && date === race.date && km >= needed && seconds > 0,
+  );
 }
 
 /** The finished races, oldest first. One that is still to come, or that left no time anywhere, has no medal yet. */

@@ -14,7 +14,7 @@ import './soup.css';
 
 export async function createStage(day: Day): Promise<Stage> {
   const today = await day.data.today();
-  const bowl = recipe(today);
+  const bowl = recipe(today, day.dial.now);
   const state = createState(bowl);
   const field = createStrand(today.readings, day.dial, bowl.scale.point);
   const surface = createSurface(day, state, field);

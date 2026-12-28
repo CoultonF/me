@@ -3,7 +3,7 @@ import { createTableData } from './data/table-data';
 import type { Today } from './data/today';
 import type { Day, StageId } from './day';
 import { createDisplays } from './displays';
-import { isStill, say } from './dom';
+import { isShortcut, isStill, say } from './dom';
 import { createFilm } from './film';
 import { createGaze } from './gaze';
 import { createHost, type HostEvents } from './host';
@@ -45,6 +45,7 @@ const find = <Found extends HTMLElement>(selector: string) => document.querySele
 export function layTable(): Day {
   const page = document.documentElement;
   const table = find('#film');
+  const ways = find('.ways');
   const canvas = find<HTMLCanvasElement>('#scene');
   const stripRoot = find('#strip');
 
@@ -359,7 +360,7 @@ export function layTable(): Day {
   function leanIn(open: Parameters<HostEvents['changed']>[0]) {
     clearTimeout(covering);
     isCovered = false;
-    table.inert = open !== null;
+    table.inert = ways.inert = open !== null;
     things.release();
     canvas.style.transform = open && !isStill() ? 'scale(1.14)' : '';
     if (open) {
@@ -380,7 +381,6 @@ export function layTable(): Day {
 
   /* The keyboard and the window */
 
-  const isShortcut = ({ metaKey, ctrlKey, altKey }: KeyboardEvent) => metaKey || ctrlKey || altKey;
   const showFocus = (event: Event) => {
     if (event instanceof KeyboardEvent && isShortcut(event)) return;
     page.classList.toggle('keys', event.type === 'keydown');

@@ -24,6 +24,7 @@ function evening(date: string, readings: readonly Reading[], now = Infinity) {
 
 export type Evening = ReturnType<typeof evening> & ({ kind: 'served'; dose: Bolus | null } | { kind: 'eaten' });
 
+/** Seconds between readings that still make one line. The week comes thinned out, often to 45 minutes. */
 export function longestGap(dinner: Evening) {
   return dinner.kind === 'served' ? 1800 : 5400;
 }

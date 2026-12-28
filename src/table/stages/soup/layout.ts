@@ -1,5 +1,5 @@
 // The arches and large pasta numbers, measured in broth radii.
-import type { Today } from '../../data/today';
+import { readingAt, type Today } from '../../data/today';
 import { trendOf, type Trend } from '../../glucose';
 import type { IconName } from '../../icons';
 import { clock } from '../../time';
@@ -87,8 +87,8 @@ function lettering(face: Lettered, value: number, trend: Trend | null = null): G
   return [...word(face), ...digits];
 }
 
-export function layout({ readings, meals: { lunch }, insulin }: Today) {
-  const latest = readings.at(-1);
+export function layout({ readings, meals: { lunch }, insulin }: Today, now: number) {
+  const current = readingAt(readings, now);
   const labels: Label[] = [];
   const needed: string[] = [];
   const main: Record<Lettered, Map<number, Pose>> = { lunch: new Map(), now: new Map(), loop: new Map() };
@@ -104,18 +104,13 @@ export function layout({ readings, meals: { lunch }, insulin }: Today) {
     labels.push({ kind: 'lunch', icon: 'drop', text: `Lunch, ${lunch.units} units of insulin at ${clock(lunch.at)}` });
     add('lunch', lettering('lunch', lunch.units));
   }
-  if (latest) {
-    const trend = trendOf(latest.trend);
-    labels.push(
-      {
-        kind: 'now',
-        icon: 'out',
-        text: `Glucose, ${latest.value} millimoles per litre${trend ? ', ' + trend.words : ''} at ${clock(latest.at)}`,
-      },
-      { kind: 'day', icon: 'wave', text: 'Glucose over the last 24 hours' },
-    );
-    add('now', lettering('now', latest.value, trend));
+  if (current) {
+    const trend = trendOf(current.trend);
+    const words = `${current.value} millimoles per litre${trend ? ', ' + trend.words : ''}`;
+    labels.push({ kind: 'now', icon: 'out', text: `Glucose, ${words} at ${clock(current.at)}` });
+    add('now', lettering('now', current.value, trend));
   }
+  if (readings.length) labels.push({ kind: 'day', icon: 'wave', text: 'Glucose over the last 24 hours' });
   if (insulin.total > 0 || insulin.byHand.length || insulin.automatic.length || insulin.adjustments.length) {
     labels.push({ kind: 'loop', icon: 'drops', text: `Insulin over the last 24 hours, ${insulin.total} units` });
     add('loop', lettering('loop', insulin.total));

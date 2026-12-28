@@ -1,6 +1,6 @@
 // Pull the lever to pour the year's contributions, or inspect a day or a layer of beans.
 import type { Day } from '../../day';
-import { el, isStill, tag } from '../../dom';
+import { el, isStill, loadFont, tag } from '../../dom';
 import { createLoop } from '../../loop';
 import { clamp } from '../../math';
 import type { Stage } from '../../stage';
@@ -18,7 +18,7 @@ export async function createStage(day: Day): Promise<Stage> {
   const [code, initial] = await Promise.all([
     day.data.code(),
     loadPictures(lighting(day.light()), innerWidth / innerHeight > 0.84),
-    document.fonts.load('600 21px Rubik'),
+    loadFont('600 21px Rubik'),
   ]);
   let pictures = initial;
   const data = calendar(code),

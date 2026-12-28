@@ -40,8 +40,9 @@ const twoDigits = (value: number) => String(value).padStart(2, '0');
 
 /** 'h:mm:ss' */
 export function formatDuration(seconds: number): string {
-  const minutes = Math.floor(seconds / 60);
-  return `${Math.floor(minutes / 60)}:${twoDigits(minutes % 60)}:${twoDigits(Math.round(seconds) % 60)}`;
+  const whole = Math.round(seconds);
+  const minutes = Math.floor(whole / 60);
+  return `${Math.floor(minutes / 60)}:${twoDigits(minutes % 60)}:${twoDigits(whole % 60)}`;
 }
 
 function formatPace(secondsPerKm: number): string {

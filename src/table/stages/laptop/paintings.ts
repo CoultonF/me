@@ -1,5 +1,6 @@
 // The signs painted on each project tile.
 import type { Repository } from '../../data/code';
+import { loadFont } from '../../dom';
 import type { Brushes } from './brushes';
 
 const white = '#fff7dc',
@@ -231,10 +232,7 @@ function original(name: string) {
 }
 
 export async function loadLettering(repositories: readonly Repository[]) {
-  if (repositories.some(repo => !original(repo.name))) {
-    // Keep the canvas fallback font if the web font cannot load.
-    await document.fonts.load(lettering).catch(() => {});
-  }
+  if (repositories.some(repo => !original(repo.name))) await loadFont(lettering);
 }
 
 export function paintingFor(name: string): Painting {

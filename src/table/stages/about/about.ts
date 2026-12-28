@@ -157,10 +157,15 @@ export async function createStage(day: Day): Promise<Stage> {
     if (startAngle === null) return;
     const dx = event.clientX - x;
     let end = Math.round(angle / 180) * 180;
-    if (event.type !== 'pointercancel' && Math.abs(dx) > width * 0.14 && Math.round(startAngle / 180) === end / 180) {
+    if (event.type === 'pointerup' && Math.abs(dx) > width * 0.14 && Math.round(startAngle / 180) === end / 180) {
       end += Math.sign(dx) * 180;
     }
     settle(end, 385);
+  }
+
+  function lose(event: PointerEvent) {
+    // A drag hands the pointer from the thing under it to the frame, which loses nothing.
+    if (event.target === frame || hand?.startAngle === null) release(event);
   }
 
   function click(event: MouseEvent) {
@@ -183,7 +188,8 @@ export async function createStage(day: Day): Promise<Stage> {
   function resize() {
     width = Math.min(innerWidth * 0.842, innerHeight * 0.65, 590);
     if (innerWidth < 600 && innerHeight > innerWidth) width = Math.min(width, (innerHeight - 148) * 0.72);
-    stage.style.fontSize = `${width / WIDTH}px`;
+    // A hundred units of the print make 1em: far too large for a visitor's smallest font size to change it.
+    stage.style.fontSize = `${(100 * width) / WIDTH}px`;
     pose();
     light();
   }
@@ -209,6 +215,7 @@ export async function createStage(day: Day): Promise<Stage> {
       frame.addEventListener('pointermove', move, { signal });
       frame.addEventListener('pointerup', release, { signal });
       frame.addEventListener('pointercancel', release, { signal });
+      frame.addEventListener('lostpointercapture', lose, { signal });
       frame.addEventListener('click', click, { capture: true, signal });
       if (!still) {
         pickup = { start: 0, end: 1, time: performance.now(), ms: 520 };

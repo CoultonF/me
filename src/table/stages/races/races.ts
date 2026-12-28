@@ -1,6 +1,6 @@
 // The medal on its ribbon above the tray, from the first swing to putting it back.
 import type { Day } from '../../day';
-import { context2d, el, isStill } from '../../dom';
+import { context2d, el, isStill, loadFont } from '../../dom';
 import { createLoop } from '../../loop';
 import { clamp, ease } from '../../math';
 import type { Box, Stage } from '../../stage';
@@ -29,7 +29,7 @@ function origin(box: Box): Origin {
 }
 
 export async function createStage(day: Day): Promise<Stage> {
-  const [races] = await Promise.all([day.data.races(), document.fonts.load('750 32px Rubik')]);
+  const [races] = await Promise.all([day.data.races(), loadFont('750 32px Rubik')]);
   const medals = races.map(createMedal);
   const tray = el('canvas.case', { 'aria-hidden': 'true' });
   const sheet = el('canvas.pendant', { 'aria-hidden': 'true' });

@@ -1,6 +1,7 @@
 /* A day cut from paper along the window sill. */
 import type { Today } from './data/today';
 import type { Day } from './day';
+import { loadFont } from './dom';
 import { createLoop } from './loop';
 import { controls } from './strip/controls';
 import { landscape } from './strip/landscape';
@@ -67,6 +68,6 @@ export function createStrip(root: HTMLElement, day: Day): Strip {
   }
 
   setToday(null);
-  void document.fonts.load('700 16px Rubik').then(loop.wake);
+  void loadFont('700 16px Rubik').then(loop.wake);
   return { show, setToday, resize: repaint, repaint };
 }

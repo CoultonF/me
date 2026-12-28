@@ -73,6 +73,11 @@ export function say(text: string): void {
   document.getElementById('say')!.textContent = text;
 }
 
+/** Keys held with a modifier belong to the browser. Option and Tab do not: they walk through the links in Safari. */
+export function isShortcut({ metaKey, ctrlKey, altKey, key }: KeyboardEvent): boolean {
+  return metaKey || ctrlKey || (altKey && key !== 'Tab');
+}
+
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 /** True when the visitor asked for less motion: everything jumps to where it would end. */
@@ -99,4 +104,9 @@ export async function loadImage(url: string): Promise<HTMLImageElement> {
   image.src = url;
   await image.decode();
   return image;
+}
+
+/** Resolves once a canvas can use the font. If it cannot be fetched, the canvas does with the next best one. */
+export async function loadFont(font: string): Promise<void> {
+  await document.fonts.load(font).catch(() => {});
 }
