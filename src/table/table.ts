@@ -83,6 +83,8 @@ export function layTable(): Day {
   let toldSoundAt = 0;
   let dusk = -1;
   let calendarShows = '';
+  let markPainted: () => void;
+  const firstPicture = new Promise<void>(done => (markPainted = done));
 
   const day: Day = {
     dial,
@@ -152,7 +154,7 @@ export function layTable(): Day {
     }
     darkenStrip(state);
     if (isMoving || !film.playing || now - drawnAt > PICTURE_MILLISECONDS) {
-      if (scene.draw(state)) page.classList.add('lit');
+      if (scene.draw(state)) markPainted();
       drawnAt = now;
     }
     return isMoving || film.playing;
@@ -192,17 +194,22 @@ export function layTable(): Day {
   async function openBlind() {
     blind = 0;
     wake();
-    try {
-      await Promise.all([scene.ready, scene.prepare(outdoors.leaf.season)]);
-    } catch {
-      // Without the painting, plain links stand on the table
-      page.classList.add('unpainted');
-      addEventListener('online', () => location.reload(), { once: true });
-      return;
-    }
+    await firstPicture;
     await Promise.race([numbers, pause(PATIENCE)]);
     opening = 0;
     wake();
+  }
+
+  /** Until there is a picture, and only if it cannot be fetched, plain links stand on the table. */
+  function awaitPicture() {
+    Promise.all([scene.ready, scene.prepare(outdoors.leaf.season)]).catch(() => {
+      page.classList.add('unpainted');
+      addEventListener('online', () => location.reload(), { once: true });
+    });
+    void firstPicture.then(() => {
+      page.classList.remove('unpainted');
+      page.classList.add('lit');
+    });
   }
 
   function raiseBlind(step: number) {
@@ -395,6 +402,7 @@ export function layTable(): Day {
   });
 
   const numbers = fetchToday();
+  awaitPicture();
   layOut();
   host.route();
   if (!host.openStage && !location.hash && !isStill()) void openBlind();
