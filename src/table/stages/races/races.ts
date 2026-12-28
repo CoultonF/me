@@ -58,8 +58,8 @@ export async function createStage(day: Day): Promise<Stage> {
   function layOut() {
     const width = root.clientWidth,
       height = root.clientHeight,
-      density = Math.min(3, window.devicePixelRatio || 1),
-      ratio = Math.round(width * density) * Math.round(height * density) <= 4_000_000 ? density : Math.min(2, density);
+      // Every pixel of a phone. Larger screens get two per side, as in the other close-ups
+      ratio = Math.min(width * height * 9 <= 4_000_000 ? 3 : 2, window.devicePixelRatio || 1);
     if (layout && width === layout.width && height === layout.height && ratio === layout.ratio) return;
     sheet.width = Math.round(width * ratio);
     sheet.height = Math.round(height * ratio);
@@ -249,6 +249,7 @@ export async function createStage(day: Day): Promise<Stage> {
     close(now) {
       listeners?.abort();
       release();
+      collection.select(-1);
       previous = null;
       loop.stop();
       if (now || isStill()) return 0;

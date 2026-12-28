@@ -121,7 +121,9 @@ export async function loadCollection(answer: Promise<readonly Race[]>, wake: () 
   if (last) fetchMedal(last);
   const minis = await small;
 
+  /** Loads a medal, then its neighbours. An index without a medal stops at what is already on its way. */
   function select(index: number): Pendant | undefined {
+    selected = undefined;
     const current = medals[index];
     if (!current) return;
     const neighbours = [-1, 1].map(step => medals[(index + step + medals.length) % medals.length]!);
