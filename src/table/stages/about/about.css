@@ -397,7 +397,7 @@
   min-width: 44px;
   padding-bottom: calc(2 * var(--raise));
   text-wrap: balance;
-  text-underline-offset: 0;
+  text-decoration: none;
   touch-action: none;
   -webkit-tap-highlight-color: transparent;
 }
@@ -407,6 +407,8 @@
 #stage-about .credits span {
   font: 500 clamp(11px, 0.115em, 14px)/1.06 var(--text);
   letter-spacing: -0.015em;
+  text-decoration: underline;
+  text-underline-offset: 0.12em;
 }
 
 @container (width < 330px) {

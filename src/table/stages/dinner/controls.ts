@@ -3,7 +3,7 @@ import { disc, el, tag } from '../../dom';
 import { clock, dateLabel } from '../../time';
 import { clamp } from '../../math';
 import { toneOf, TONE_COLOURS } from '../../glucose';
-import { dressing, longestGap, type Evening } from './evenings';
+import { dressing, type Evening } from './evenings';
 import { place, type Layout } from './layout';
 import { circle } from './brushes';
 
@@ -104,7 +104,7 @@ export function controls(root: HTMLElement, actions: Actions) {
     // Follow the painted stroke between sparse readings. Only snap to a loose end within a fingertip.
     const point = dinner.points[best]!;
     const neighbour = dinner.points[best + (angle > dinner.angle(point.at) ? 1 : -1)];
-    const joined = neighbour && Math.abs(neighbour.at - point.at) <= longestGap(dinner);
+    const joined = neighbour && dinner.lines.some(line => line.includes(point) && line.includes(neighbour));
     if (!joined && distance * view.size * 0.39 > 24) clear();
     else if (knob.hidden || selected !== best) showReading(best, true);
   }

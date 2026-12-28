@@ -1,11 +1,11 @@
 // Blue enamel, six hours of glucose round the rim, and a drop of dressing per unit.
 import { context2d, createCanvas } from '../../dom';
-import { splitAtGaps, type Reading } from '../../data/today';
+import type { Reading } from '../../data/today';
 import { RANGE, TONE_COLOURS, toneOf } from '../../glucose';
 import { clamp, lerp } from '../../math';
 import { grain } from '../../paint';
 import { brushes, circle, type Brushes } from './brushes';
-import { dressing, longestGap, startAngle, sweep, type Evening } from './evenings';
+import { dressing, startAngle, sweep, type Evening } from './evenings';
 import { salmon } from './salmon';
 import { leftovers } from './leftovers';
 
@@ -82,7 +82,7 @@ function trace(brush: Brushes, dinner: Evening) {
       else path('#244c89', 'M388 0L400 -5L407 0L400 5Z');
     });
   }
-  for (const run of splitAtGaps(points, longestGap(dinner))) {
+  for (const run of dinner.lines) {
     run.forEach((point, i) => {
       const next = run[i + 1];
       if (next) join(brush, dinner, point, next);

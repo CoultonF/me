@@ -1,5 +1,5 @@
 // The evening on each plate, from five to eleven on the dinner date.
-import type { Bolus, Reading, Today } from '../../data/today';
+import { splitAtGaps, type Bolus, type Reading, type Today } from '../../data/today';
 import { RANGE } from '../../glucose';
 import { clamp } from '../../math';
 import { dayOf, momentOf } from '../../time';
@@ -8,7 +8,7 @@ export const startAngle = -Math.PI * 1.24;
 export const sweep = Math.PI * 1.48;
 const duration = 6 * 3600;
 
-function evening(date: string, readings: readonly Reading[], now = Infinity) {
+function evening(date: string, readings: readonly Reading[], { now = Infinity, complete = -Infinity }) {
   const start = momentOf(date, 17);
   const end = Math.min(now, start + duration);
   const points = readings.filter(({ at }) => at >= start && at <= end);
@@ -17,6 +17,7 @@ function evening(date: string, readings: readonly Reading[], now = Infinity) {
   return {
     date,
     points,
+    lines: splitAtGaps(points, complete),
     angle: (at: number) => startAngle + (sweep * (at - start)) / duration,
     radius: (value: number) => 332 + (value - RANGE.low) * scale,
   };
@@ -24,27 +25,23 @@ function evening(date: string, readings: readonly Reading[], now = Infinity) {
 
 export type Evening = ReturnType<typeof evening> & ({ kind: 'served'; dose: Bolus | null } | { kind: 'eaten' });
 
-/** Seconds between readings that still make one line. The week comes thinned out, often to 45 minutes. */
-export function longestGap(dinner: Evening) {
-  return dinner.kind === 'served' ? 1800 : 5400;
-}
-
 export function lastDinner({ meals, readings }: Today, now: number): Evening {
   const { at, units } = meals.dinner;
   return {
-    ...evening(dayOf(at), readings, now),
+    ...evening(dayOf(at), readings, { now }),
     kind: 'served',
     dose: units !== null && units > 0 ? { at, units } : null,
   };
 }
 
-export function earlierDinners(week: readonly Reading[], before: string): Evening[] {
+/** The readings of the week are thinned out up to the moment `complete`. */
+export function earlierDinners(week: readonly Reading[], before: string, complete: number): Evening[] {
   const dates = new Set(week.map(({ at }) => dayOf(at)));
   return [...dates]
     .filter(date => date < before)
     .map(
       (date): Evening => ({
-        ...evening(date, week),
+        ...evening(date, week, { complete }),
         kind: 'eaten',
       }),
     )

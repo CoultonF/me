@@ -53,8 +53,8 @@ export function toReadings(readings: GlucoseAPIResponse['readings']): Reading[] 
 /** A reading speaks for a quarter of an hour on both sides. The newest one waits twice as long for the next sync. */
 const REACH = 900;
 
-/** The reading nearest to a moment. Null when the sensor was silent then. */
-export function readingAt(readings: readonly Reading[], at: number): Reading | null {
+/** The reading nearest to a moment. Null when the sensor was silent then. With a part of the readings, name the newest. */
+export function readingAt(readings: readonly Reading[], at: number, newest = readings.at(-1)): Reading | null {
   let before = -1;
   let after = readings.length;
   while (after - before > 1) {
@@ -64,16 +64,19 @@ export function readingAt(readings: readonly Reading[], at: number): Reading | n
   }
   const near = [readings[before], readings[after]].filter(reading => reading !== undefined);
   const [nearest] = near.toSorted((a, b) => Math.abs(a.at - at) - Math.abs(b.at - at));
-  const reach = before === readings.length - 1 ? 2 * REACH : REACH;
+  const reach = newest && at > newest.at ? 2 * REACH : REACH;
   return nearest && Math.abs(nearest.at - at) <= reach ? nearest : null;
 }
 
-/** Cuts the readings where the sensor was silent for longer, so that no line runs over what nobody measured. */
-export function splitAtGaps(readings: readonly Reading[], longest = 1800): Reading[][] {
+/**
+ * Cuts the readings where the sensor was silent for half an hour, so that no line runs over what nobody measured.
+ * Before `complete` they come thinned out, often to 45 minutes, and may lie further apart.
+ */
+export function splitAtGaps(readings: readonly Reading[], complete = -Infinity): Reading[][] {
   const pieces: Reading[][] = [];
   let last = -Infinity;
   for (const reading of readings) {
-    if (reading.at - last > longest) pieces.push([]);
+    if (reading.at - last > (last < complete ? 5400 : 1800)) pieces.push([]);
     pieces.at(-1)!.push(reading);
     last = reading.at;
   }
@@ -90,7 +93,10 @@ function toDelivered(boluses: readonly Bolus[], background: readonly InsulinDose
   for (const { timestamp, units, duration } of background) {
     const from = toMoment(timestamp);
     const end = Math.min(from + (duration ?? 0) / 1000, dial.now);
-    for (let at = from; at < end; at += 60) add(at, (units / 3600) * Math.min(60, end - at));
+    for (let at = from, next: number; at < end; at = next) {
+      next = Math.min(end, at + SLOT - ((at - dial.start) % SLOT));
+      add(at, (units / 3600) * (next - at));
+    }
   }
   return delivered;
 }

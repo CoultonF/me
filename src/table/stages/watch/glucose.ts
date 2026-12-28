@@ -143,7 +143,7 @@ export function createGlucose(today: Today, dial: Dial) {
       edge = next.at;
     }
     const at = edge - ((RIGHT - clamp(px, LEFT, RIGHT)) / (RIGHT - LEFT)) * SPAN;
-    const point = readingAt(visible(), at);
+    const point = readingAt(visible(), at, history.at(-1));
     if (!hop && (!point || point.at === selected?.at)) return false;
     selected = point ?? readingAt(history, edge);
     return true;

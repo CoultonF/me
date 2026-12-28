@@ -191,7 +191,7 @@ export async function createStage(day: Day): Promise<Stage> {
     const week = await day.data.week().catch(() => null);
     if (!week || signal.aborted) return;
     loaded = true;
-    const earlier = earlierDinners(week, latest.date).map(illustrate);
+    const earlier = earlierDinners(week, latest.date, day.dial.start).map(illustrate);
     pictures.unshift(...earlier);
     current += earlier.length;
     position += earlier.length;
