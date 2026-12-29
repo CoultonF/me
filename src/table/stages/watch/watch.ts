@@ -1,6 +1,6 @@
 /* The watch face, activities and Loop on a wrist over the table. */
 import type { Day } from '../../day';
-import { el, isStill, loadFont } from '../../dom';
+import { el, isStill, loadFont, say } from '../../dom';
 import { clamp } from '../../math';
 import type { Stage } from '../../stage';
 import { createDialOfActivities, describeActivities, localStart } from './activities';
@@ -14,8 +14,8 @@ export async function createStage(day: Day): Promise<Stage> {
   const [today, activities] = await Promise.all([day.data.today(), day.data.activities(), loadFont('600 120px Rubik')]);
   const { workouts } = activities;
   const dial = createDialOfActivities(activities);
-  const glucose = createGlucose(today, day.dial);
-  const live = el('p.vh', { role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true' });
+  const glucose = createGlucose(today);
+  const description = el('p.vh');
   const wrist = createArm(day, seconds => controls.scroll(seconds));
   const controls = createControls(wrist, { screen: () => screen, show, page, step, inspect, pickWorkout, scrub });
   let screen: Screen = '';
@@ -58,7 +58,8 @@ export async function createStage(day: Day): Promise<Stage> {
     clearTimeout(skyTimer);
     announceTimer = window.setTimeout(
       () => {
-        live.textContent = describe();
+        description.textContent = describe();
+        say(description.textContent);
       },
       spin ? 350 : 80,
     );
@@ -148,13 +149,20 @@ export async function createStage(day: Day): Promise<Stage> {
   }
   return {
     mount(root) {
-      root.replaceChildren(wrist.arm, live);
+      root.replaceChildren(wrist.arm, description);
     },
     open({ sub }) {
-      glucose.sync(day.film.at);
+      glucose.sync(day.data.current ?? today, day.film.at, day.film.live);
       wrist.open();
       route(sub);
       stopListening = controls.listen();
+    },
+    tick() {
+      glucose.sync(day.data.current ?? today, day.film.at, day.film.live);
+      if (screen === 'activities' || glucose.at !== null) return;
+      display();
+      controls.update(glucose.label, inspectLabel());
+      description.textContent = describe();
     },
     resize: wrist.resize,
     route,
@@ -163,7 +171,7 @@ export async function createStage(day: Day): Promise<Stage> {
       stopListening();
       clearTimeout(announceTimer);
       clearTimeout(skyTimer);
-      live.textContent = '';
+      description.textContent = '';
       return wrist.close(now);
     },
   };

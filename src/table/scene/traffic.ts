@@ -60,12 +60,12 @@ const fixed = [
 ];
 
 export function traffic(state: SceneState, train: ReturnType<typeof trainAt>, dark: number) {
-  const { hour, at, seconds, season } = state;
+  const { hour, traffic, seconds, season } = state;
   const points: number[] = [],
     lamps = dark > 0.01 ? [...fixed] : [];
   for (let i = 0; i < 22; i++) {
     const speed = 0.55 + ((i * 37) % 11) / 40;
-    const k = ((((at / 3600) * speed + i * 0.137) % 1) + 1) % 1;
+    const k = ((((traffic / 3600) * speed + i * 0.137) % 1) + 1) % 1;
     const way = i % 2;
     const [x, roadY] = along(way ? k : 1 - k);
     const y = roadY + (way ? 1.7 : -1.9);

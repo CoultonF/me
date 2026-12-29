@@ -37,8 +37,8 @@ export type DogPose = 'dog-look' | 'dog-turn' | 'dog-wag' | 'dog-ear' | 'dog-sle
 
 /** One moment of the picture. The scene keeps nothing between two of them, except how sharp it can afford to be. */
 export interface SceneState {
-  /** Epoch seconds. Moves the cars on the road. */
-  readonly at: number;
+  /** Epoch seconds for the cars and the freight train. */
+  readonly traffic: number;
   /** Hours since midnight, with a fraction. */
   readonly hour: number;
   readonly season: Season;

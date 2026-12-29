@@ -1,6 +1,7 @@
 export interface Loop {
   wake(): void;
   stop(): void;
+  dispose(): void;
 }
 
 /** Long gaps count as this many seconds, so nothing leaps after a hitch. */
@@ -29,11 +30,16 @@ export function createLoop(draw: (seconds: number, now: number) => boolean, isSh
   const wake = () => {
     if (!request) request = requestAnimationFrame(frame);
   };
-  document.addEventListener('visibilitychange', () => {
+  function resume() {
     if (!document.hidden) wake();
-  });
+  }
+  document.addEventListener('visibilitychange', resume);
   return {
     wake,
+    dispose() {
+      this.stop();
+      document.removeEventListener('visibilitychange', resume);
+    },
     stop() {
       cancelAnimationFrame(request);
       request = 0;

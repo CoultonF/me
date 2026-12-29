@@ -37,6 +37,7 @@ export interface Meal {
 
 /** The 24 hours up to now. */
 export interface Today {
+  readonly dial: Dial;
   /** Oldest first. Empty when the sensor was silent all day. */
   readonly readings: readonly Reading[];
   readonly insulin: Insulin;
@@ -50,11 +51,12 @@ export function toReadings(readings: GlucoseAPIResponse['readings']): Reading[] 
   return readings.map(({ timestamp, value, trend = null }) => ({ at: toMoment(timestamp), value, trend }));
 }
 
-/** A reading speaks for a quarter of an hour on both sides. The newest one waits twice as long for the next sync. */
-const REACH = 900;
+/** A reading speaks for a quarter of an hour on both sides. */
+export const REACH = 900;
+export const FRESH = 450;
 
-/** The reading nearest to a moment. Null when the sensor was silent then. With a part of the readings, name the newest. */
-export function readingAt(readings: readonly Reading[], at: number, newest = readings.at(-1)): Reading | null {
+/** The reading nearest to a moment. Null when the sensor was silent then. */
+export function readingAt(readings: readonly Reading[], at: number): Reading | null {
   let before = -1;
   let after = readings.length;
   while (after - before > 1) {
@@ -64,8 +66,17 @@ export function readingAt(readings: readonly Reading[], at: number, newest = rea
   }
   const near = [readings[before], readings[after]].filter(reading => reading !== undefined);
   const [nearest] = near.toSorted((a, b) => Math.abs(a.at - at) - Math.abs(b.at - at));
-  const reach = newest && at > newest.at ? 2 * REACH : REACH;
-  return nearest && Math.abs(nearest.at - at) <= reach ? nearest : null;
+  return nearest && Math.abs(nearest.at - at) <= REACH ? nearest : null;
+}
+
+export function isFresh(reading: Reading | null, at: number) {
+  return !!reading && at - reading.at <= FRESH;
+}
+
+/** The live reading, for whatever cannot show that a number is old. */
+export function freshReading(readings: readonly Reading[], at: number): Reading | null {
+  const reading = readingAt(readings, at);
+  return isFresh(reading, at) ? reading : null;
 }
 
 /**
@@ -93,7 +104,7 @@ function toDelivered(boluses: readonly Bolus[], background: readonly InsulinDose
   for (const { timestamp, units, duration } of background) {
     const from = toMoment(timestamp);
     const end = Math.min(from + (duration ?? 0) / 1000, dial.now);
-    for (let at = from, next: number; at < end; at = next) {
+    for (let at = Math.max(from, dial.start), next: number; at < end; at = next) {
       next = Math.min(end, at + SLOT - ((at - dial.start) % SLOT));
       add(at, (units / 3600) * (next - at));
     }
@@ -102,10 +113,14 @@ function toDelivered(boluses: readonly Bolus[], background: readonly InsulinDose
 }
 
 function toInsulin({ doses = [], stats }: InsulinAPIResponse, dial: Dial): Insulin {
-  const sorted = doses.toSorted((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+  const sorted = doses.toSorted((a, b) => toMoment(a.timestamp) - toMoment(b.timestamp));
+  const inDay = (dose: InsulinDose) => {
+    const at = toMoment(dose.timestamp);
+    return at > dial.start && at <= dial.now;
+  };
   const boluses = (automated: boolean) =>
     sorted
-      .filter(dose => dose.type === 'bolus' && (dose.subType === 'automated') === automated)
+      .filter(dose => dose.type === 'bolus' && inDay(dose) && (dose.subType === 'automated') === automated)
       .map(({ timestamp, units }) => ({ at: toMoment(timestamp), units }));
   const byHand = boluses(false);
   const automatic = boluses(true);
@@ -113,7 +128,9 @@ function toInsulin({ doses = [], stats }: InsulinAPIResponse, dial: Dial): Insul
   return {
     byHand,
     automatic,
-    adjustments: background.filter(dose => dose.subType === 'automated').map(({ timestamp }) => toMoment(timestamp)),
+    adjustments: background
+      .filter(dose => inDay(dose) && dose.subType === 'automated')
+      .map(({ timestamp }) => toMoment(timestamp)),
     delivered: toDelivered([...byHand, ...automatic], background, dial),
     total: stats.total,
   };
@@ -126,10 +143,11 @@ function findMeal(byHand: readonly Bolus[], dial: Dial, from: number, to: number
   return largest ?? { at: dial.at((usualHour - 4) * 3600), units: null };
 }
 
-export function toToday(glucose: GlucoseAPIResponse, insulinAnswer: InsulinAPIResponse, dial: Dial): Today {
+export function toToday(readings: readonly Reading[], insulinAnswer: InsulinAPIResponse, dial: Dial): Today {
   const insulin = toInsulin(insulinAnswer, dial);
   return {
-    readings: toReadings(glucose.readings),
+    dial,
+    readings,
     insulin,
     meals: {
       coffee: { at: dial.at(3.5 * 3600), units: null },

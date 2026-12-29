@@ -16,19 +16,21 @@ export function position(element: HTMLElement, x: number, y: number, width?: num
     element.style.height = height + 'px';
   }
 }
-export function createSurface(day: Day, state: State, field: Strand | null) {
+export function createSurface(day: Day, state: State, field: Strand | null, start: number) {
   const canvas = () => el('canvas', { 'aria-hidden': 'true' });
   let surface = canvas();
   const paper = canvas(),
     g = context2d(canvas());
   const render = createRenderer(state.recipe);
   const range = state.recipe.scale.range;
-  const flat = createFlat(paper, field, angle(day.dial.start));
+  const flat = createFlat(paper, field, angle(start));
   let kitchen: ReturnType<typeof createKitchen> | null = null;
+  let context: WebGL2RenderingContext | null = null;
   let view: View, lighting: ReturnType<Day['light']>, clock: ReturnType<typeof clockArt>;
   let sharp = 1,
     slow = 0;
   function prepare(gl: WebGL2RenderingContext | null) {
+    context = gl;
     try {
       kitchen = gl ? createKitchen(surface, gl, field, range) : null;
     } catch {
@@ -134,6 +136,9 @@ export function createSurface(day: Day, state: State, field: Strand | null) {
       if (!kitchen) prepare(gl);
       surface.addEventListener('webglcontextlost', lost);
       surface.addEventListener('webglcontextrestored', restored);
+    },
+    dispose() {
+      context?.getExtension('WEBGL_lose_context')?.loseContext();
     },
     close() {
       surface.removeEventListener('webglcontextlost', lost);

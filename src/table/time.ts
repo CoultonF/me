@@ -10,6 +10,21 @@ const HOUR = 3600;
 
 export const DAY = 24 * HOUR;
 
+/** Seconds this device's clock is known to be slow. */
+let slowBy = 0;
+
+export function now(): number {
+  return Math.floor(Date.now() / 1000) + slowBy;
+}
+
+export function setNow(at: number): void {
+  slowBy += at - now();
+}
+
+export function millisecondsUntil(at: number): number {
+  return (at - slowBy) * 1000 - Date.now();
+}
+
 const MONTHS = [
   'January',
   'February',

@@ -82,9 +82,9 @@ function garnish() {
   return { herbs, food };
 }
 
-export function recipe(today: Today, now: number) {
+export function recipe(today: Today) {
   const random = createRandom(728);
-  const { labels, main, needed } = layout(today, now);
+  const { labels, main, needed } = layout(today);
   const readings = thin(today.readings, 300);
   const scale = scaleOf(today.readings);
   const slices = carrots(today.insulin.byHand, scale.compressed ? today.readings.map(scale.point) : []);

@@ -1,6 +1,6 @@
 /* Scrubbing, keyboard steps and the spoken version of the trail. */
 import type { Day } from '../day';
-import { readingAt, type Today } from '../data/today';
+import { isFresh, readingAt, type Today } from '../data/today';
 import { el, isStill } from '../dom';
 import { toneOf, trendOf } from '../glucose';
 import { createIcon } from '../icons';
@@ -28,9 +28,8 @@ interface Press {
   drag: boolean;
 }
 
-function summaryOf(day: Day, today: Today | null) {
-  const words = ['From 4 AM to 4 AM. The flag marks now, ' + clock(day.dial.now) + '.'];
-  if (day.dial.seam < DAY - 60) words.push('Past the flag, the trail picks up one day earlier.');
+function summaryOf(today: Today | null) {
+  const words = ['From 4 AM to 4 AM. The flag marks now. Past the flag, the trail picks up one day earlier.'];
   if (today?.readings.length) {
     words.push('The ridge follows glucose in millimoles per litre.');
     const tones = new Set(today.readings.map(({ value }) => toneOf(value)));
@@ -46,7 +45,8 @@ function summaryOf(day: Day, today: Today | null) {
 }
 
 export function controls(root: HTMLElement, day: Day, wake: () => void) {
-  const { dial, film } = day;
+  const { film } = day;
+  let dial = day.dial;
   const summary = el('span.vh#ridge-summary');
   const slider = el('div.trail', {
     role: 'slider',
@@ -58,7 +58,7 @@ export function controls(root: HTMLElement, day: Day, wake: () => void) {
   });
   const flag = el('button.flag', {
     type: 'button',
-    'aria-label': 'Return to now, ' + clock(dial.now),
+    'aria-label': 'Live',
     onclick: () => move(dial.now, 'jump'),
   });
   const play = el('button.play', { type: 'button', onclick: () => film.toggle() });
@@ -68,7 +68,6 @@ export function controls(root: HTMLElement, day: Day, wake: () => void) {
   root.replaceChildren(summary, back, el('i.dusk'), slider, flag, play, front, tag);
   let today: Today | null = null;
   let discs: Disc[] = [];
-  let destination: number | undefined;
   let told = 0;
   let pressed: Press | null = null;
   let until = 0;
@@ -77,11 +76,19 @@ export function controls(root: HTMLElement, day: Day, wake: () => void) {
   let current: Disc | undefined;
 
   function describe(at: number) {
-    const along = dial.along(at);
+    const along = film.live ? dial.seam : dial.along(at);
     const minute = along >= DAY - 1 ? 1440 : Math.floor(along / 60);
     const reading = readingAt(today?.readings ?? [], at);
-    let words = (dayOf(at) !== dayOf(dial.now) ? 'Yesterday, ' : '') + clock(minute === 1440 ? dial.dawn : at);
-    if (reading) {
+    let words = film.live
+      ? clock(at)
+      : (dayOf(at) !== dayOf(dial.now) ? 'Yesterday, ' : '') + clock(minute === 1440 ? dial.dawn : at);
+    if (film.live && !isFresh(reading, at)) {
+      const last = today?.readings.at(-1);
+      if (last)
+        words += '. Last reading ' + (dayOf(last.at) === dayOf(at) ? '' : 'yesterday ') + 'at ' + clock(last.at);
+      else words += '. No glucose reading';
+    } else if (reading) {
+      if (film.live) words = 'Live, ' + words;
       const trend = trendOf(reading.trend);
       words += '. Glucose ' + reading.value.toFixed(1) + (trend ? ', ' + trend.words : '');
     }
@@ -96,13 +103,12 @@ export function controls(root: HTMLElement, day: Day, wake: () => void) {
   }
 
   function move(at: number, how: 'jump' | 'drag') {
-    destination = how === 'jump' ? at : undefined;
-    describe(at);
     film.seek(at, how);
+    describe(film.live ? film.at : at);
   }
 
   function update(at: number, playing: boolean) {
-    const along = dial.along(at);
+    const along = film.live ? dial.seam : dial.along(at);
     const active = discs.findLast(disc => dial.along(disc.at) <= along) ?? discs[0];
     if (active !== current) {
       moving = !!current && !isStill();
@@ -110,9 +116,10 @@ export function controls(root: HTMLElement, day: Day, wake: () => void) {
       current = active;
       current?.button.setAttribute('aria-current', 'true');
     }
-    if (playing || (destination !== undefined && Math.abs(at - destination) < 0.1)) destination = undefined;
-    if (playing ? Math.abs(along - told) >= 1800 && document.activeElement !== slider : destination === undefined)
-      describe(at);
+    const changed = flag.ariaPressed !== String(film.live);
+    if (changed) flag.ariaPressed = String(film.live);
+    if (!playing || changed || (Math.abs(along - told) >= 1800 && document.activeElement !== slider))
+      describe(film.goal);
     const icon = playing ? 'pause' : 'play';
     if (play.dataset.icon !== icon) {
       play.dataset.icon = icon;
@@ -123,22 +130,27 @@ export function controls(root: HTMLElement, day: Day, wake: () => void) {
 
   function setToday(value: Today | null) {
     today = value;
-    summary.textContent = summaryOf(day, today);
-    for (const disc of discs) disc.button.remove();
-    current = undefined;
-    discs = today
-      ? createMeals(
-          today,
-          at => move(at, 'jump'),
-          () => {
-            moving = false;
-            wake();
-          },
-        )
-      : [];
+    dial = today?.dial ?? day.dial;
+    summary.textContent = summaryOf(today);
+    if (!today) return;
+    if (discs.length) {
+      for (const disc of discs) {
+        const { at } = today.meals[disc.key];
+        if (at === disc.at) continue;
+        disc.at = at;
+        disc.button.setAttribute('aria-label', disc.name + ' at ' + clock(at));
+      }
+      return;
+    }
+    discs = createMeals(
+      today,
+      at => move(at, 'jump'),
+      () => {
+        moving = false;
+        wake();
+      },
+    );
     for (const disc of discs) root.insertBefore(disc.button, front);
-    describe(film.at);
-    update(film.at, film.playing);
   }
 
   function place(layout: Layout, ground: (x: number) => number) {
@@ -156,8 +168,10 @@ export function controls(root: HTMLElement, day: Day, wake: () => void) {
   }
 
   function seek(e: PointerEvent, press: Press, how: 'jump' | 'drag') {
-    const along = clamp(Math.round(((e.clientX - press.left) / root.clientWidth) * DAY), 0, DAY - 0.01);
-    move(dial.at(along), how);
+    const x = e.clientX - press.left;
+    const width = root.clientWidth;
+    const along = clamp(Math.round((x / width) * DAY), 0, DAY - 0.01);
+    move(Math.abs(x - (width * dial.seam) / DAY) <= 6 ? dial.now : dial.at(along), how);
   }
   root.addEventListener('pointerdown', e => {
     if (pressed || e.button !== 0 || !(e.target instanceof Element) || day.openStage) return;
@@ -210,7 +224,7 @@ export function controls(root: HTMLElement, day: Day, wake: () => void) {
     e.preventDefault();
     e.stopPropagation();
     // Use the destination so holding a key keeps its pace even during a jump.
-    const next = dial.along(film.goal);
+    const next = film.live ? dial.seam : dial.along(film.goal);
     move(dial.at(clamp((next >= DAY - 1 ? DAY : next) + by, 0, DAY - 0.01)), Math.abs(by) < 600 ? 'drag' : 'jump');
   };
 

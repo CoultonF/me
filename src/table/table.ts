@@ -17,7 +17,7 @@ import { seasonOf } from './seasons';
 import { createSound } from './sound';
 import { createStrip } from './strip';
 import { createThings, type Touchable } from './things';
-import { createDial, dateLabel, dayOf, hourOf, monthName } from './time';
+import { dateLabel, dayOf, hourOf, monthName, now as present } from './time';
 
 /** What each close-up opens from. */
 const DOORS: Record<StageId, Touchable> = {
@@ -37,7 +37,6 @@ const PICTURE_MILLISECONDS = 31;
 const SOUND_MILLISECONDS = 220;
 /** The blind waits this long for the day's numbers, then goes up without them. */
 const PATIENCE = 3000;
-const MINUTE = 60_000;
 
 const pause = (milliseconds: number) => new Promise<void>(done => setTimeout(done, milliseconds));
 const find = <Found extends HTMLElement>(selector: string) => document.querySelector<Found>(selector)!;
@@ -49,12 +48,11 @@ export function layTable(): Day {
   const canvas = find<HTMLCanvasElement>('#scene');
   const stripRoot = find('#strip');
 
-  const dial = createDial(Math.round(Date.now() / 1000));
-  const data = createTableData(dial);
   const wake = () => loop.wake();
   const loop = createLoop(frame, () => !isCovered);
-  const film = createFilm(dial, wake);
-  const outdoors = createOutdoors(dial);
+  const data = createTableData(wake, isStill);
+  const film = createFilm(data, wake);
+  const outdoors = createOutdoors(data.dial);
   const room = createRoom();
   const scene = createScene(canvas, { stripHeight: () => stripRoot.offsetHeight, changed: wake });
   const gaze = createGaze(canvas, {
@@ -66,10 +64,12 @@ export function layTable(): Day {
     changed: wake,
   });
   const things = createThings(find('#things'), { scene, press, approach, changed: wake });
-  const display = createDisplays(scene, dial, wake);
-  const sound = createSound(dial, things.showMusic);
+  const display = createDisplays(scene, wake);
+  const sound = createSound(data.dial, things.showMusic);
 
   let today: Today | null = null;
+  let date = dayOf(data.dial.now);
+  let minute = -1;
   /** GitHub contributions of the last year, for the machine's counter. */
   let count: number | null = null;
   /** Seconds the film has run. */
@@ -88,7 +88,9 @@ export function layTable(): Day {
   const firstPicture = new Promise<void>(done => (markPainted = done));
 
   const day: Day = {
-    dial,
+    get dial() {
+      return data.dial;
+    },
     data,
     film,
     get season() {
@@ -125,6 +127,7 @@ export function layTable(): Day {
       ...room.look(),
       azimuth: moment.azimuth + gaze.offset,
       seconds,
+      traffic: film.traffic,
       glow: things.glow,
       blind,
       moving,
@@ -135,9 +138,11 @@ export function layTable(): Day {
     raiseBlind(step);
     const isResting = host.openStage !== null || opening !== null || blind < 1;
     const isGliding = film.gliding;
-    if (film.playing) seconds += step;
+    const animated = film.playing || (film.live && !isStill());
+    if (animated && !isResting) seconds += step;
+    updateDay();
     if (film.step(step, isResting)) turnCalendar(true);
-    const isRunning = film.playing && !isResting && !isGliding;
+    const isRunning = animated && !isResting && !isGliding;
     const isMoving = [
       isGliding || opening !== null,
       outdoors.step(step),
@@ -146,19 +151,19 @@ export function layTable(): Day {
       stepRoom(step, isRunning),
     ].includes(true);
 
-    const state = look(isMoving || film.playing);
+    const state = look(isMoving || isRunning);
     showCalendar(isRunning);
-    strip.show(film.at, isRunning);
+    if (!host.openStage) strip.show();
     if (now - toldSoundAt > SOUND_MILLISECONDS || !isRunning) {
-      sound.follow(film.at, isRunning);
+      sound.follow(film.at, isRunning, film.live);
       toldSoundAt = now;
     }
     darkenStrip(state);
-    if (isMoving || !film.playing || now - drawnAt > PICTURE_MILLISECONDS) {
+    if (isMoving || !isRunning || now - drawnAt > PICTURE_MILLISECONDS) {
       if (scene.draw(state)) markPainted();
       drawnAt = now;
     }
-    return isMoving || film.playing;
+    return isMoving || isRunning;
   }
 
   function stepRoom(step: number, isRunning: boolean): boolean {
@@ -186,7 +191,7 @@ export function layTable(): Day {
     table.style.setProperty('--sill', `${Math.round(scene.sill)}px`);
     const { dish, dog } = room.look();
     things.place(dish, dog);
-    strip.resize();
+    strip.repaint();
     wake();
   }
 
@@ -219,26 +224,29 @@ export function layTable(): Day {
     opening += step;
     blind = ease((opening - 0.35) / 2.3);
     if (blind === 1 && !wasUp) things.invite();
-    // The day starts to run a moment later
-    if (opening > 3.9) opening = null;
+    if (blind === 1) opening = null;
   }
 
   /* The numbers */
 
-  let nextTry = 0;
-  async function fetchToday() {
-    const answer = await data.today().catch(() => null);
-    if (today) return;
-    if (!answer) {
-      clearTimeout(nextTry);
-      nextTry = window.setTimeout(fetchToday, MINUTE);
-      return;
+  function updateDay() {
+    const time = present();
+    const next = Math.floor(time / 60);
+    const fresh = data.current !== today;
+    if (next === minute && !fresh) return;
+    minute = next;
+    const currentDate = dayOf(time);
+    if (date !== currentDate) {
+      date = currentDate;
+      outdoors.setDate(date);
+      strip.repaint();
     }
-    today = answer;
-    room.setMeals(answer.meals);
-    strip.setToday(answer);
-    sound.setReadings(answer.readings);
-    wake();
+    if (fresh && data.current) {
+      today = data.current;
+      room.setMeals(today.meals);
+      sound.setReadings(today);
+    }
+    host.tick();
   }
 
   async function fetchCount() {
@@ -258,7 +266,7 @@ export function layTable(): Day {
 
   function showCalendar(isRunning: boolean) {
     const shown = calendarNow();
-    display({ ...shown, at: film.at, count, readings: today?.readings ?? [] });
+    display({ ...shown, at: film.at, live: film.live, count, readings: today?.readings ?? [] });
     if (shown.day === calendarShows) return;
     // Midnight went by
     if (calendarShows && isRunning && !shown.season) things.wink('calendar', 0.3);
@@ -373,9 +381,7 @@ export function layTable(): Day {
         if (outdoors.visited === null) outdoors.settle();
         covering = window.setTimeout(() => (isCovered = true), isStill() ? 60 : 720);
       }
-      // Its own fetch may have had more luck
-      void fetchToday();
-    }
+    } else strip.wake();
     wake();
   }
 
@@ -394,17 +400,10 @@ export function layTable(): Day {
   });
   addEventListener('resize', layOut);
 
-  // Whoever comes back after half an hour finds a table where now is no longer now
-  let leftAt = document.hidden ? Date.now() : Infinity;
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) leftAt = Date.now();
-    else if (Date.now() - leftAt > 30 * MINUTE) location.reload();
-  });
-
   // The picture frame has the same two links, and these cannot be seen
   for (const link of table.querySelectorAll<HTMLElement>('.words a')) link.tabIndex = -1;
 
-  const numbers = fetchToday();
+  const numbers = data.today().catch(() => null);
   awaitPicture();
   layOut();
   host.route();

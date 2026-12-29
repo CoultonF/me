@@ -2,11 +2,14 @@ import { and, gte, lte, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { glucoseReadings, insulinDoses, runningSessions, activitySummaries } from '../db/schema';
 import { chunk, runBatch } from '../db/batch';
+import { getLatestGlucose } from '../db/queries';
 import { refreshGlucoseDay, refreshInsulinDay } from '../db/rollups';
 import { errorMessage } from '../errors';
 import { getTidepoolSession, fetchCGMData, fetchInsulinData, fetchActivityData } from './client';
 import type { TidepoolPhysicalActivity, TidepoolSession } from './client';
 import type { Database } from '../db/client';
+
+const GLUCOSE_WINDOW_MS = 2 * 60 * 60 * 1000;
 
 interface SyncResult {
   inserted: number;
@@ -45,6 +48,26 @@ export async function syncTidepool(db: Database, env: SyncEnv): Promise<Tidepool
   return { glucose, insulin, activity };
 }
 
+/**
+ * Between the full syncs, stores the next glucose reading soon after it arrives. The sensor sends one every five
+ * minutes, so most calls find the last one still new and stop there. Never rejects.
+ */
+export async function syncLatestGlucose(db: Database, env: SyncEnv): Promise<void> {
+  try {
+    const latest = await getLatestGlucose(db);
+    const now = new Date();
+    const latestMs = latest ? Date.parse(latest.timestamp) : now.getTime() - GLUCOSE_WINDOW_MS;
+    const minutes = (now.getTime() - latestMs) / 60_000;
+    if (minutes < 5) return;
+    // The sensor or the phone is off, so there is no hurry
+    if (minutes >= 30 && now.getUTCMinutes() % 5 !== 0) return;
+
+    await syncGlucoseReadings(db, await getTidepoolSession(env), latestMs + 1);
+  } catch (e) {
+    console.error('[sync] Glucose sync failed:', errorMessage(e));
+  }
+}
+
 interface StoreOptions<T> {
   label: string;
   rows: T[];
@@ -78,6 +101,12 @@ async function storeRows<T extends { timestamp: string }>(
   return { inserted, skipped: 0, ...(errors.length > 0 && { error: errors.join('; ') }) };
 }
 
+/** Two hours back, or right after the last stored reading if that is older, because the phone may have been offline. */
+async function usualGlucoseStart(db: Database, end: Date): Promise<number> {
+  const latest = await getLatestGlucose(db);
+  return Math.min(end.getTime() - GLUCOSE_WINDOW_MS, latest ? Date.parse(latest.timestamp) + 1 : Infinity);
+}
+
 export async function syncGlucoseReadings(
   db: Database,
   session: TidepoolSession,
@@ -87,13 +116,15 @@ export async function syncGlucoseReadings(
   let readings;
   try {
     const end = endMs ? new Date(endMs) : new Date();
-    const start = startMs ? new Date(startMs) : new Date(end.getTime() - 2 * 60 * 60 * 1000);
+    const start = new Date(startMs || (await usualGlucoseStart(db, end)));
     readings = await fetchCGMData(
       session.token,
       session.userId,
       start.toISOString(),
       end.toISOString(),
     );
+    // Storing a reading a second time would add up its whole day again for nothing
+    if (startMs) readings = readings.filter(r => Date.parse(r.timestamp) >= startMs);
   } catch (e) {
     const msg = e instanceof Error ? e.message : 'Unknown fetch error';
     console.error('[sync] Tidepool data fetch failed:', msg);

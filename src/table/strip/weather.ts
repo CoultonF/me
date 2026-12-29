@@ -1,7 +1,7 @@
 /* Clouds for doses by hand, and insulin falling as snow, rain, seeds or leaves. */
 import type { Insulin } from '../data/today';
 import { ease, lerp } from '../math';
-import type { Random } from '../paint';
+import { createRandom } from '../paint';
 import type { Season } from '../seasons';
 import { DAY, type Dial } from '../time';
 import type { Layout } from './paper';
@@ -27,7 +27,6 @@ export function paintClouds(
   dial: Dial,
   insulin: Insulin | undefined,
   ground: (x: number) => number,
-  random: Random,
 ) {
   const flakes: Flake[] = [];
   if (!insulin) return flakes;
@@ -63,6 +62,8 @@ export function paintClouds(
     sum += amount;
     const count = Math.round(Math.round(sum * 10) / stride);
     const dose = bySlot.get(i);
+    // Keep each shower's pattern as older doses leave the day.
+    const random = createRandom(dose ? Math.round(dose.along) + 1 : Math.round((dial.start + 300 * i) / 300));
     while (flakes.length < count) {
       const x = dose ? dose.x + (random() - 0.5) * dose.radius * 1.88 : xAt(dial.start + 300 * (i + random()));
       const y = dose ? dose.y + 1 : 2;

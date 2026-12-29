@@ -30,6 +30,7 @@ export interface Outlook {
 
 /** The day that plays in the window. */
 export interface Film {
+  readonly live: boolean;
   readonly playing: boolean;
   /** The moment on screen, in epoch seconds. */
   readonly at: number;

@@ -43,11 +43,12 @@ export function createScore(dial: Dial, readings: readonly Reading[]) {
   const values = new Array<number | undefined>(STEPS);
   // Readings arrive oldest first. Keep the last one in each step.
   for (const { at, value } of readings) {
-    const index = Math.floor((at - dial.start) / STEP);
-    if (index >= 0 && index < STEPS) values[index] = value;
+    // Keep the beat on the same hour when the day's readings change.
+    const index = Math.floor(dial.along(at) / STEP);
+    values[index] = value;
   }
   return Array.from({ length: STEPS }, (_, index) => {
-    const hour = hourOf(dial.start + index * STEP);
+    const hour = hourOf(dial.at(index * STEP));
     const night = hour >= 23 || hour < 7;
     const deep = hour < 6;
     const full = hour >= 10 && hour < 17;

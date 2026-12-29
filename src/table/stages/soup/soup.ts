@@ -14,10 +14,10 @@ import './soup.css';
 
 export async function createStage(day: Day): Promise<Stage> {
   const today = await day.data.today();
-  const bowl = recipe(today, day.dial.now);
+  const bowl = recipe(today);
   const state = createState(bowl);
-  const field = createStrand(today.readings, day.dial, bowl.scale.point);
-  const surface = createSurface(day, state, field);
+  const field = createStrand(today.readings, today.dial, bowl.scale.point);
+  const surface = createSurface(day, state, field, today.dial.start);
   const { labels } = bowl;
   let root: HTMLElement,
     first = true,
@@ -222,6 +222,11 @@ export async function createStage(day: Day): Promise<Stage> {
       labels.findIndex(label => label.kind === sub),
     );
   return {
+    snapshot: today.dial,
+    dispose() {
+      loop.dispose();
+      surface.dispose();
+    },
     mount(node) {
       root = node;
       surface.mount(root);
